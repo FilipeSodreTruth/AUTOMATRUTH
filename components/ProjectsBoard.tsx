@@ -328,6 +328,11 @@ export function ProjectsBoard({
                   Ver vitrine
                 </Link>
               )}
+              {!card.archived && !viewerIsCliente && (
+                <Link className="focus-ring rounded-full px-3 py-2 text-sm hover:underline" href={`/revisao/${card.id}`}>
+                  Revisão
+                </Link>
+              )}
               {!card.archived && (viewerIsAdmin || (card.isOwner && !viewerIsCliente)) && (
                 <PortalShare id={card.id} name={card.name} />
               )}

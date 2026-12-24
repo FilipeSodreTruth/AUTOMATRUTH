@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Search, X, ZoomIn } from "lucide-react";
 
 import { Platform, TruthLogo } from "./Brand";
+import { ProductNotes, ReviewBar, useReview } from "./Review";
+import type { ReviewView } from "@/lib/review";
 import { markets, type Price } from "@/lib/portal-pricing";
 import { Summary, PriceTable, PriceDetails } from "./Prices";
 
-type Item = { prices: Price[]; sku: string | null; title: string; photos: string[]; description: string };
+type Item = { id: string; prices: Price[]; sku: string | null; title: string; photos: string[]; description: string };
 
 function extractSpecs(text: string) {
   const match = /(?:^|\n)\s*Ficha T[eé]cnica\s*:?\s*\n/i.exec(text);
@@ -33,7 +35,9 @@ function Photo({ url, title, primary = false }: { url?: string; title: string; p
       </span>;
 }
 
-export default function Catalog({ name, viewer, items }: { name: string; viewer: boolean; items: Item[] }) {
+export default function Catalog({ name, viewer, items, review }: { name: string; viewer: boolean; items: Item[]; review?: ReviewView }) {
+  const api = useReview(review);
+  const [onlyNotes, setOnlyNotes] = useState(false);
   const [market, setMarket] = useState("");
   const [table, setTable] = useState(false);
   const available = Object.keys(markets).filter(m => items.some(p => p.prices.some(row => row.market === m)));
@@ -45,7 +49,8 @@ export default function Catalog({ name, viewer, items }: { name: string; viewer:
   const [direction, setDirection] = useState(1);
   const dialog = useRef<HTMLDialogElement>(null);
   const zoom = useRef<HTMLDialogElement>(null);
-  const matches = items.filter(p => [p.title, p.sku || ""].some(s => s.toLowerCase().includes(query.trim().toLowerCase())));
+  const noted = (id: string) => !!api?.review.notes.some(n => n.productId === id);
+  const matches = items.filter(p => (!onlyNotes || noted(p.id)) && [p.title, p.sku || ""].some(s => s.toLowerCase().includes(query.trim().toLowerCase())));
   const item = matches[index];
   const specs = extractSpecs(item?.description || "");
   const ahead = matches[index + direction];
@@ -92,13 +97,14 @@ export default function Catalog({ name, viewer, items }: { name: string; viewer:
       }}>Sair</button> : <a href="/projects">Voltar aos projetos</a>}
     </header>
     <section className="my-9 flex flex-wrap items-end justify-between gap-5">
-      <div><p className="text-xs uppercase tracking-widest text-[var(--accent)]">Prévia de anúncios · Somente leitura</p>
+      <div><p className="text-xs uppercase tracking-widest text-[var(--accent)]">{api ? "Revisão do cadastro" : "Prévia de anúncios · Somente leitura"}</p>
         <h1 className="mt-2 text-4xl" style={{ fontFamily: "var(--font-serif)" }}>{name}</h1></div>
       <label className="flex w-full items-center gap-3 rounded-full border border-[var(--line-neutral)] px-5 py-3 focus-within:border-[var(--accent)] sm:w-80">
         <Search size={18}/><input type="search" aria-label="Buscar por título ou SKU" placeholder="Buscar por título ou SKU"
           className="min-w-0 flex-1 bg-transparent outline-none" value={query} onChange={e => { select(0); show(0); search(e.target.value); }}/>
       </label>
     </section>
+    {api && <ReviewBar api={api} onlyNotes={onlyNotes} setOnlyNotes={v => { select(0); show(0); setOnlyNotes(v); }}/>}
     {priced && <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <div className="flex rounded-full border border-[var(--line)] p-1">
         {["Vitrine", "Precificação"].map((label,i) => <button key={label} aria-pressed={table === !!i}
@@ -120,6 +126,8 @@ export default function Catalog({ name, viewer, items }: { name: string; viewer:
         <div className="aspect-square"><Photo url={p.photos[0]} title={p.title}/></div>
         <div className="p-2 sm:p-4">
           <p className="truncate text-xs text-[var(--muted)]">{p.sku ? "SKU " + p.sku : "Sem SKU"}</p>
+          {noted(p.id) && <p className="mt-1 text-xs font-semibold" style={{ color: api!.review.notes.some(n => n.productId === p.id && !n.resolved) ? "var(--warn)" : "var(--ok)" }}>
+            {api!.review.notes.some(n => n.productId === p.id && !n.resolved) ? "Ajuste pedido" : "Ajuste corrigido"}</p>}
           <p className="mt-2 line-clamp-3 min-h-[4.5em] break-words text-sm sm:text-base">{p.title}</p>
           {priced && <Summary row={p.prices.find(row => !market || row.market === market)}/>}
         </div>
@@ -163,6 +171,7 @@ export default function Catalog({ name, viewer, items }: { name: string; viewer:
           <h3 className="mb-3 text-xl font-semibold">Descrição do produto</h3>
           <p className="max-w-[88ch] whitespace-pre-line break-words leading-7">{item.description || "Descrição em preparação"}</p>
         </section>
+        {api && <ProductNotes key={item.id} api={api} productId={item.id} photo={photo} photoUrl={item.photos[photo]}/>}
       </article>}
     </dialog>
     <dialog ref={zoom} aria-label="Foto ampliada" className="m-auto h-[95dvh] w-[95vw] rounded-xl backdrop:bg-black/90">

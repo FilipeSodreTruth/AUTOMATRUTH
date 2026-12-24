@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-12-24",
+    title: "Revisão do cadastro com apontamentos",
+    description: "O gestor agora revisa os anúncios no formato da vitrine e aponta o que corrigir em cada título, descrição ou foto. Os pedidos aparecem no topo do produto, e o cliente aprova pela própria vitrine depois da aprovação interna."
+  },
+  {
     date: "2026-12-02",
     title: "Erros do robô de fotos aparecem no app",
     description: "Quando o robô de fotos falha no PC de um operador, o motivo agora chega ao app, na aba Erros do robô em Uso e gasto. Mostra projeto, produto, sistema (Windows/Mac), versão do Codex e a mensagem do erro, sem depender de print do terminal."

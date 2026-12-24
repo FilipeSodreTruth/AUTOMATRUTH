@@ -1,3 +1,13 @@
+## Sessão 2026-12-24 — revisão do cadastro e ponte com o CRM
+
+Spec: `docs/superpowers/specs/2026-12-24-integracao-crm-automatruth-design.md`. O CRM (edge function `automatruth`) chama `POST /api/crm` com `CRM_API_SECRET` para criar projeto, importar produto do portal com fotos, ler andamento e emitir a entrada do gestor. Sem o segredo no ambiente, a rota recusa tudo.
+
+Telas: `/revisao/[id]` reaproveita a vitrine para apontar por título, descrição, foto ou geral, devolver e aprovar; os apontamentos aparecem no topo do produto; a vitrine do cliente ganha aprovar/pedir ajustes só depois da aprovação interna. A fase é calculada em `lib/review-phase.ts` a partir de `finalizeProduct`; só a decisão humana fica gravada (`Project.reviewStage`).
+
+**Antes do deploy:** aplicar `20261224120000_revisao_cadastro` (`npx prisma migrate deploy`). Sem ela, as telas que leem `Project` quebram.
+
+Validação: 364 arquivos e 3.768 testes aprovados (3/26 ignorados); `tsc --noEmit` e build sem erros. Fluxo completo rodado em Postgres local, inclusive com a função real do CRM. Fotos do Drive não foram testadas com o Drive real.
+
 ## Sessão 2026-12-11 — "Gerar variações" perdia o cadastro ao clicar fora
 
 Em `/import`, o modal "Gerar variações" (`components/VariationBuilder.tsx`) fechava com qualquer clique no fundo escuro e era desmontado, apagando tudo o que tinha sido digitado. Agora o fundo não fecha mais (só o X), e o `SpreadsheetGrid` mantém o modal montado e só o esconde (`hidden`); por isso, fechar e reabrir mantém o rascunho. O formulário só é zerado (por `key`) depois de "Adicionar à grade". O rascunho não sobrevive a sair da página ou recarregar. Validação: `tsc --noEmit` sem erros nos dois arquivos. Os outros erros do worktree vêm de dependências novas da main ausentes no `node_modules` local. Não testado no navegador.
