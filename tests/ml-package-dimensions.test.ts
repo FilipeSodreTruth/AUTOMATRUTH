@@ -2,6 +2,22 @@ import { describe, expect, it } from "vitest";
 import { readMlPackageDimensions } from "@/lib/ml-package-dimensions";
 
 describe("readMlPackageDimensions", () => {
+  const medidas = { Altura: 10, Largura: 20, Comprimento: 30 };
+
+  it.each([
+    { campo: "PesoBruto", valor: "0.325", gramas: 325 },
+    { campo: "PesoLiquido", valor: "1.325", gramas: 1325 },
+    { campo: "PesoBruto", valor: "0.325 kg", gramas: 325 },
+    { campo: "Peso bruto (Kg)", valor: "0,325", gramas: 325 },
+    { campo: "Peso", valor: 0.325, gramas: 325 }
+  ])("converte $campo de $valor kg para $gramas g sem peso explícito em gramas", ({ campo, valor, gramas }) => {
+    expect(readMlPackageDimensions({ ...medidas, [campo]: valor })?.weightG).toBe(gramas);
+  });
+
+  it("prioriza o peso em gramas e preserva o ponto de milhar nesse campo", () => {
+    expect(readMlPackageDimensions({ ...medidas, "Peso (g)": "1.250", PesoBruto: "0.325" })?.weightG).toBe(1250);
+  });
+
   it("normaliza embalagem em centimetros e gramas inteiros, arredondando pra cima", () => {
     expect(readMlPackageDimensions({
       "Altura do Produto Embalado(cm)": "10,5",

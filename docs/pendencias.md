@@ -21,4 +21,3 @@ Tiradas do `HANDOFF.md` em 2026-12-25. Não dá para confirmar pelo código se j
 
 ## Falha conhecida
 - [ ] Foto servida como `application/octet-stream` é recusada (`lib/image-rehost.ts`).
-- [ ] "Preencher dados faltantes" grava peso com ponto (`0.325`) e `parseBrazilianNumber` (`lib/utils.ts`) lê 325 kg quando há três casas. Sem `Peso (g)` no cadastro, o frete do Mercado Livre sai calculado com esse peso.
