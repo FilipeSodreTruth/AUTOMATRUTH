@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 export async function DELETE(
   _request: Request,
@@ -14,6 +14,7 @@ export async function DELETE(
       { status: 401 }
     );
   }
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
   const { id } = await context.params;
   const approval = await prisma.marketplacePriceApproval.findUnique({
     where: { id },

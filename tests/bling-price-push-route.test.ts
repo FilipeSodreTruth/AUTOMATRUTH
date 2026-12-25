@@ -52,7 +52,7 @@ const {
   }
 }));
 
-vi.mock("@/lib/session", () => ({ getSessionUser }));
+vi.mock(import("@/lib/session"), async (original) => ({ ...await original(), getSessionUser }));
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess }));
 vi.mock("@/lib/marketplace-pricing", async (importOriginal) => {
   const original =

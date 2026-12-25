@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
+vi.mock(import("@/lib/session"), async (original) => ({ ...await original(), getSessionUser: vi.fn() }));
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const { productFindUnique, productUpdate } = vi.hoisted(() => ({

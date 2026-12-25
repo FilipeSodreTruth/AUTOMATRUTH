@@ -5,7 +5,7 @@ import {
   isBlingPricePushLeaseActive
 } from "@/lib/bling-price-lease";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 const MARKETPLACES = new Set(["mercado_livre", "shopee", "tiktok"]);
 const SHOPEE_SELLER_TYPES = new Set(["cnpj", "cpf_under_450", "cpf_over_450"]);
@@ -20,6 +20,7 @@ export async function PUT(
   if (!user) {
     return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
   }
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
 
   const { id, marketplace } = await context.params;
   const project = await prisma.project.findUnique({

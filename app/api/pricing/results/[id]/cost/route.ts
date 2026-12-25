@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { fromJsonString, toJsonString } from "@/lib/json";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 import { parseBrazilianNumber } from "@/lib/utils";
 
 // Edicao manual do custo, valida pra qualquer marketplace (o custo e do
@@ -13,6 +13,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   if (!user) {
     return NextResponse.json({ ok: false, error: "Não autenticado." }, { status: 401 });
   }
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
 
   const body = await request.json().catch(() => null) as { cost?: unknown } | null;
   const cost = parseBrazilianNumber(body?.cost);

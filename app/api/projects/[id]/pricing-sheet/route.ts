@@ -6,7 +6,7 @@ import {
 import { latestResultsForMarketplace } from "@/lib/pricing-sheet-results";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +19,7 @@ export const dynamic = "force-dynamic";
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user) return new Response("Nao autenticado.", { status: 401 });
+  if (isCliente(user)) return new Response("Recurso indisponível para contas cliente.", { status: 403 });
 
   const { id } = await context.params;
   const project = await prisma.project.findUnique({ where: { id } });
