@@ -36,7 +36,7 @@ const JSON_MODELS = loadJsonModels();
 // personas) - mantem toda a decisao visual e corta o fluxo de chat do agente,
 // que o robo nao usa. Os .md originais ficam no repo para referencia/reversao.
 const KNOWLEDGE = readKnowledge("base-conhecimento-resumo.md");
-// Copy visual; o checklist-qualidade saiu (sobrepoe regras ja embutidas).
+// Copy visual.
 const COPY_KNOWLEDGE = readKnowledge("arquivo-6-copy-visual.md");
 
 // Blocos compartilhados por todas as imagens.

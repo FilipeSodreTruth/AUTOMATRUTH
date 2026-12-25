@@ -72,7 +72,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   // Slots 5/6 (fotos de referencia por categoria): so pra usuario interno em
   // projeto que NAO e de conta cliente - conta cliente nao roda o robo local, que
   // e quem gera esses slots. Decidido no servidor e repassado como prop: client
-  // component nunca decide papel sozinho (ver CLAUDE.md).
+  // component nunca decide papel sozinho.
   const referenceSlotsEnabled = !isCliente(user) && !product.project?.owner?.clientAccountId;
   if (product.projectId) {
     const productProject = await prisma.project.findUnique({ where: { id: product.projectId } });

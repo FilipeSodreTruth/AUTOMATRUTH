@@ -3,7 +3,10 @@
 // As artes geradas sao PNG 1200x1200 de ~1,5 MB, e a UI mostra elas em caixas de
 // 20 a 250px. A worklista (`/products`) desenha ate 5 miniaturas por produto e
 // NAO pagina, entao um projeto de 300 produtos pedia ~1.500 arquivos cheios -
-// ~2 GB por abertura de tela. Ver HANDOFF 2026-09-01.
+// ~2 GB por abertura de tela.
+//
+// Nao trocar pelo /render/image do Supabase: cobra por imagem de origem e o dono
+// ja vetou por custo.
 //
 // `/_next/image` redimensiona no servidor (1,5 MB -> ~10 KB) e responde com
 // cache longo. O arquivo no Storage NAO e tocado: o lightbox, o link de "abrir

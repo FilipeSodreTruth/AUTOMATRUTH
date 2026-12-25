@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 // um, atravessando rodadas (ver latestResultPerProduct). Ate 2026-08-26 vinha so
 // a ultima rodada, e reprecificar 2 produtos fazia os outros sumirem do arquivo.
 // Os numeros continuam vindo prontos do banco, nunca recalculados por conta
-// propria (ver docs/superpowers/specs/2026-08-17-planilha-precificacao-3-marketplaces-design.md).
+// propria.
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user) return new Response("Nao autenticado.", { status: 401 });

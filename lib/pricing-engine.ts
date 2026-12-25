@@ -184,6 +184,8 @@ export async function calculatePricingForRow(
     ? options.resolvedCategory!.categoryName
     : normalized.categoryName || category?.category_name;
 
+  // Preco de concorrente e so comparacao na tela: por decisao do dono, nao entra
+  // no preco sugerido.
   const competitorPrices = competitors.filter((item) => item.isValidForPricing !== false).map((item) => item.price).filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0);
   const competitorAverage = average(competitorPrices);
   const competitorMin = competitorPrices.length ? Math.min(...competitorPrices) : null;

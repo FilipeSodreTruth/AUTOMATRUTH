@@ -7,8 +7,9 @@ export const dynamic = "force-dynamic";
 
 // Cron keep-alive dos tokens do Olist/Tiny. O refresh token do Keycloak expira em
 // ~24h E ROTACIONA a cada uso: sem renovacao periodica a conexao morre sozinha.
-// A Vercel Cron chama esta rota (schedule no vercel.json) enviando o CRON_SECRET
-// como Bearer. Renova TODOS os projetos conectados, sequencialmente, a cada run.
+// Quem chama esta rota e o servico `olist-cron` do EasyPanel, enviando o CRON_SECRET
+// como Bearer. Nada no repo agenda cron: rota nova so roda depois que o dono criar
+// o agendamento no painel. Renova TODOS os projetos conectados, sequencialmente, a cada run.
 
 // Indicios de que o refresh token nao vale mais (reconectar): o Keycloak devolve
 // invalid_grant e o refreshOlistTokens sinaliza "expirada" quando ja passou o prazo.
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
       { status: 503 }
     );
   }
-  // Padrao Vercel Cron: header authorization: Bearer ${CRON_SECRET}.
+  // Header authorization: Bearer ${CRON_SECRET}.
   const auth = request.headers.get("authorization");
   if (auth !== `Bearer ${secret}`) {
     return NextResponse.json({ ok: false, error: "Nao autorizado." }, { status: 401 });

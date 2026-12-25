@@ -48,7 +48,7 @@ export function approvedImageLinks(images: ProductImage[], imageSet?: string): s
 // Gate de exportacao: null = pode exportar. Array = lista de slots que faltam
 // (foto aprovada), pro operador ver exatamente o motivo. So se aplica a projeto
 // NOVO (requiresFullImageSet) e nao-baseOnly - projeto anterior a esta feature
-// nunca e bloqueado (ver spec 2026-08-18-categorias-fotos-referencia-design.md).
+// nunca e bloqueado.
 //
 // Exige a quantidade definida no projeto. Slots principais, referencias IA e
 // fotos extra aprovadas podem compor o total; tabela de medidas nao conta.

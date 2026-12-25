@@ -30,6 +30,13 @@ Depois de validar a primeira imagem:
 
 O último passo da CI aciona o painel somente depois de publicar a imagem aprovada. A integração fica desativada enquanto a variável não for `true`, para não disparar a antiga fonte GitHub. A URL contém um token e não deve aparecer em logs. Reexecução manual usa **Actions → CI → Run workflow**, selecionando main. A concorrência serializa o job de imagem por ref, com `queue: max`, para evitar publicações simultâneas da tag main e preservar jobs pendentes que terminem a validação fora de ordem. Antes de publicar, o job confirma que seu SHA ainda é o atual de main.
 
+## Configuração do serviço web
+
+- Não preencher `Command` nem `Arguments`.
+- Health check HTTP: porta `3000`, caminho `/api/health`, status `200`.
+- `DATABASE_URL` no pooler de transações, com `connection_limit=5` e `pool_timeout=30`. `DIRECT_URL` só para migrations.
+- Serviços separados do site: `automatruth-worker` (imagens pagas, `Dockerfile.worker`) e `olist-cron` (renova o token do Olist; parado, a conexão cai em cerca de 1 dia).
+
 ## Rollback
 
 Desativar `EASYPANEL_IMAGE_DEPLOY_ENABLED`, escolher uma tag `sha-...` publicada anteriormente na fonte Docker Image e implantar. Não executar migrations para trocar a imagem. Voltar ao fluxo GitHub exige reconfigurar a fonte e reativar Auto Deploy; esse caminho volta a compilar no VPS.

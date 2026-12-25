@@ -12,8 +12,6 @@ import { readKnowledge } from "@/lib/image-art-direction";
 // anuncio e a foto especifica do nicho (zoom no material, o kit separado peca por
 // peca, o produto de outro angulo). O diretor de arte ja conhece o nicho, mas so
 // decide ESTILO - nunca "que foto falta aqui".
-//
-// Ver docs/superpowers/specs/2026-09-22-sugestao-de-fotos-por-nicho-design.md
 // ===========================================================================
 
 export type FotoIdeia = {

@@ -4,8 +4,9 @@ export type PatchNote = {
   description: string;
 };
 
-// Mais recente PRIMEIRO - toda entrada nova entra no TOPO do array (ver
-// CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
+// Painel "Novidades" da equipe interna. Entra o que o operador PERCEBE na tela
+// (botao, tela, comportamento), no mesmo commit da mudanca; correcao interna e
+// refactor nao entram. Mais recente PRIMEIRO; 1-2 frases, sem termo tecnico.
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-12-24",

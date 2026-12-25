@@ -1,17 +1,15 @@
 import { MercadoLivreCandidate, ReviewDecision } from "@prisma/client";
 import { fromJsonString } from "@/lib/json";
 
-// O candidato "em uso": o confirmado na decisao, senao o principal (primeiro).
-// Espelha a escolha feita em buildProductCopyPrompt.
-export function pickDecisionCandidate(source: {
-  decisions: ReviewDecision[];
-  candidates: MercadoLivreCandidate[];
-}): MercadoLivreCandidate | null {
-  const decision = source.decisions[0];
-  const candidate = decision?.candidateId
-    ? source.candidates.find((item) => item.id === decision.candidateId)
-    : source.candidates[0];
-  return candidate ?? null;
+// O anuncio que o operador CONFIRMOU, ou null. Regra do dono: "se eu nao confirmei,
+// nao considera" - o primeiro da lista e so palpite da busca e ja pos a foto do
+// produto errado numa descricao real.
+export function confirmedCandidate<C extends { id: string }>(source: {
+  decisions: { candidateId: string | null }[];
+  candidates: C[];
+}): C | null {
+  const id = source.decisions[0]?.candidateId;
+  return (id && source.candidates.find((item) => item.id === id)) || null;
 }
 
 // Foto(s) que a DESCRICAO deve usar, com a prioridade CORRETA:
@@ -27,16 +25,12 @@ export function resolveCopyPhotoUrls(source: {
   referencePhotoUrls?: string | null;
   manualPhotoUrl?: string | null;
 }): string[] {
-  const decision = source.decisions[0];
-  const confirmed = decision?.candidateId
-    ? source.candidates.find((item) => item.id === decision.candidateId) ?? null
-    : null;
   return resolveAiReferenceUrls({
     aiReferenceSource: source.aiReferenceSource,
     aiReferenceImages: source.aiReferenceImages,
     referencePhotoUrls: source.referencePhotoUrls,
     manualPhotoUrl: source.manualPhotoUrl,
-    candidate: confirmed
+    candidate: confirmedCandidate(source)
   });
 }
 

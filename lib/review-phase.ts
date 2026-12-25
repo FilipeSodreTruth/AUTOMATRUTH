@@ -1,4 +1,6 @@
 // Parte pura da revisao: usada pelo servidor, pela tela e pelo teste.
+// A etapa "Aprovacao do cliente" do CRM fica de fora de proposito: la ela vem
+// depois das plataformas e pularia a montagem das lojas.
 export type Phase = "vazio" | "cadastro" | "revisao" | "ajustes" | "aprovado" | "cliente_ajustes" | "cliente_aprovado";
 
 export const PHASE_LABEL: Record<Phase, string> = {

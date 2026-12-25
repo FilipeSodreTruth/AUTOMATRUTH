@@ -51,7 +51,7 @@ async function montar(): Promise<Snapshot> {
         AND (COALESCE(TRIM("titleSeo"), '') <> '' OR COALESCE(TRIM("descriptionHtml"), '') <> '')
     `,
     // Tolera a tabela nao existir: migration aqui e job MANUAL, separado do deploy
-    // (ver Dockerfile e CLAUDE.md), entao ha uma janela em que o codigo novo esta
+    // (ver Dockerfile), entao ha uma janela em que o codigo novo esta
     // no ar e a tabela ainda nao.
     prisma.deletedProductLog
       .findMany({

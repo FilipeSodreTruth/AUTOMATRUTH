@@ -37,7 +37,7 @@ export function publicUrl(path: string) {
 // Sem `cache-control` o Storage responde `no-cache` e NADA fica no cache do
 // navegador: a mesma arte de 1,5 MB era rebaixada a cada abertura de tela, a
 // cada aba, a cada volta pra tras (a worklist de um projeto de 300 produtos
-// chegava a ~2 GB por abertura). Ver HANDOFF 2026-09-01.
+// chegava a ~2 GB por abertura).
 //
 // O cache so pode ser longo por causa do `?v=` na URL devolvida: o caminho no
 // bucket e DETERMINISTICO (`projeto/produto/slot.ext`) e o upsert sobrescreve o

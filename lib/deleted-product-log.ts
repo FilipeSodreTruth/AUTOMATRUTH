@@ -93,7 +93,7 @@ export async function recordDeletedProducts(
 // A unidade atomica e o LOTE, nao a chamada: se um lote falhar, os anteriores
 // ficam apagados e quem chama recebe quantos foram. "Tudo ou nada" com 300
 // produtos so trocaria esse erro por outro — seguraria uma conexao do pooler por
-// dezenas de segundos (o incidente P2024 do connection_limit, ver CLAUDE.md).
+// dezenas de segundos (o incidente P2024 do connection_limit).
 const LOTE = 50;
 
 export async function deleteProductsInBatches(

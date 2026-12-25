@@ -15,7 +15,7 @@ const fonts = [
 ];
 
 // Helper de elemento Satori (evita JSX num .ts) — copiado de lib/card-compositor.ts
-// por decisao de projeto (duplicacao disciplinada entre arquivos irmaos, ver CLAUDE.md).
+// por decisao de projeto (duplicacao disciplinada entre arquivos irmaos).
 type El = { type: string; props: Record<string, unknown> };
 function el(type: string, style: Record<string, unknown>, children?: unknown): El {
   return { type, props: { style, children } };

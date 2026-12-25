@@ -8,7 +8,7 @@ import { modeloDaTarefa, orcamentoTokens, PARAMS_RACIOCINIO } from "@/lib/ai-mod
 // humana sem chamar atencao. Uma chamada de visao barata (mesmo modelo/chave do
 // diretor de arte, OpenRouter) compara a foto de referencia usada na geracao com
 // o resultado e devolve um aviso curto pro revisor decidir - decisao final
-// continua humana (ver Armadilhas do CLAUDE.md: "candidato nao confirmado nunca
+// continua humana ("candidato nao confirmado nunca
 // vira dado usado", mesmo espirito aqui pra checagem automatica).
 // ===========================================================================
 

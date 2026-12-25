@@ -1,5 +1,4 @@
 // Revisao do cadastro: gestor analisa, analista corrige, cliente aprova.
-// Desenho: docs/superpowers/specs/2026-12-24-integracao-crm-automatruth-design.md
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { fromJsonString } from "@/lib/json";

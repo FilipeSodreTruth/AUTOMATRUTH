@@ -84,7 +84,8 @@ mudar cor/rótulo/embalagem, não inventar specs, sem preço/selo, 1:1).
 
 ## 3. Pré-requisitos (cada pessoa, no PC dela)
 
-> **Mac:** existe um caminho sem Terminal no dia a dia — siga o **`LEIA-ME-MAC.txt`**
+> **Mac:** existe um caminho sem Terminal no dia a dia — siga o **`LEIA-ME-MAC.txt`** que vem no
+> ZIP baixado na tela do robô
 > (instalador de uma linha que cria o atalho "Robô de Fotos" na Mesa). Os passos
 > manuais abaixo continuam valendo como alternativa/depuração.
 
