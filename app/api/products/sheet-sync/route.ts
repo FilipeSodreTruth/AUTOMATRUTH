@@ -8,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
 import { planSheetSync, SheetSyncValidationError, type SyncCreation } from "@/lib/sheet-sync-plan";
 import { SHEET_PARENT_SKU_COLUMN, validateSpreadsheetColumns } from "@/lib/spreadsheet";
+import { SHEET_BLING_ATTRIBUTES_COLUMN } from "@/lib/spreadsheet";
+import { BLING_ATTRIBUTES_KEY, normalizeBlingAttributes } from "@/lib/bling-variation-attributes";
 import { normalizeName, parseBrazilianNumber, parseInteger } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +27,15 @@ export async function POST(request: Request) {
   const payload = await request.json().catch(() => ({}));
   const rows: Record<string, unknown>[] = Array.isArray(payload.rows) ? payload.rows : [];
   if (!rows.length) return NextResponse.json({ ok: false, error: "Nenhuma linha recebida." }, { status: 400 });
+  try {
+    for (const row of rows) {
+      if (Object.prototype.hasOwnProperty.call(row, SHEET_BLING_ATTRIBUTES_COLUMN)) {
+        normalizeBlingAttributes(String(row[SHEET_BLING_ATTRIBUTES_COLUMN] ?? ""));
+      }
+    }
+  } catch (error) {
+    return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Atributos inválidos." }, { status: 400 });
+  }
   if (rows.some(row => !row || typeof row !== "object" || Array.isArray(row))) {
     return NextResponse.json({ ok: false, error: "Formato de linha invalido." }, { status: 400 });
   }
@@ -55,6 +66,13 @@ export async function POST(request: Request) {
         let costChanged = false;
         let name: string | undefined;
         if (rowIndex != null) {
+          const incoming = rows[rowIndex];
+          if (Object.prototype.hasOwnProperty.call(incoming, SHEET_BLING_ATTRIBUTES_COLUMN)) {
+            const attributes = normalizeBlingAttributes(String(incoming[SHEET_BLING_ATTRIBUTES_COLUMN] ?? ""));
+            if (attributes && product.relationType !== "variation") throw new SheetSyncValidationError("Atributos do Bling só se aplicam a variações.", rowIndex);
+            if (attributes) sheet[BLING_ATTRIBUTES_KEY] = attributes;
+            else delete sheet[BLING_ATTRIBUTES_KEY];
+          }
           const norm = normalizeSpreadsheetRow({ ...rows[rowIndex], LinhaPlanilha: rowIndex + 2 });
           name = norm.Nome;
           for (const field of ["Nome", "GTIN", "Marca", "NCM", "Preço", "Estoque", "PesoLiquido", "PesoBruto", "Largura", "Altura", "Profundidade", "DescricaoCliente", "Grupo"] as const) {

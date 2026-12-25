@@ -1,4 +1,71 @@
+## Sessão 2026-12-24 — revisão do cadastro e ponte com o CRM
+
+Spec: `docs/superpowers/specs/2026-12-24-integracao-crm-automatruth-design.md`. O CRM (edge function `automatruth`) chama `POST /api/crm` com `CRM_API_SECRET` para criar projeto, importar produto do portal com fotos, ler andamento e emitir a entrada do gestor. Sem o segredo no ambiente, a rota recusa tudo.
+
+Telas: `/revisao/[id]` reaproveita a vitrine para apontar por título, descrição, foto ou geral, devolver e aprovar; os apontamentos aparecem no topo do produto; a vitrine do cliente ganha aprovar/pedir ajustes só depois da aprovação interna. A fase é calculada em `lib/review-phase.ts` a partir de `finalizeProduct`; só a decisão humana fica gravada (`Project.reviewStage`).
+
+**Antes do deploy:** aplicar `20261224120000_revisao_cadastro` (`npx prisma migrate deploy`). Sem ela, as telas que leem `Project` quebram.
+
+Validação: 364 arquivos e 3.768 testes aprovados (3/26 ignorados); `tsc --noEmit` e build sem erros. Fluxo completo rodado em Postgres local, inclusive com a função real do CRM. Fotos do Drive não foram testadas com o Drive real.
+
+## Sessão 2026-12-11 — "Gerar variações" perdia o cadastro ao clicar fora
+
+Em `/import`, o modal "Gerar variações" (`components/VariationBuilder.tsx`) fechava com qualquer clique no fundo escuro e era desmontado, apagando tudo o que tinha sido digitado. Agora o fundo não fecha mais (só o X), e o `SpreadsheetGrid` mantém o modal montado e só o esconde (`hidden`); por isso, fechar e reabrir mantém o rascunho. O formulário só é zerado (por `key`) depois de "Adicionar à grade". O rascunho não sobrevive a sair da página ou recarregar. Validação: `tsc --noEmit` sem erros nos dois arquivos. Os outros erros do worktree vêm de dependências novas da main ausentes no `node_modules` local. Não testado no navegador.
+
+## Sessão 2026-12-03 — robô no Windows chamava um Codex antigo
+
+Primeiro erro recebido pelo envio automático (#159): Werby, PC do Eduardo, `win32`, perfil compartilhado (#157 ativo), conta `contas.truthcommerce@…` (a mesma do Mac que gera normalmente), **codex-cli 0.154.0**; outro PC Windows com **0.146.0**. 409 e 320 execuções sem nenhuma foto, enquanto o token do Mac gerou 57/57 no mesmo projeto. Conclusão: a conta não era a causa; o robô chamava um Codex antigo que não conhece o `gpt-6.1-terra` (aviso "Model metadata not found") e o servidor responde 400 `model_not_in_accessible_catalog`.
+
+Correção: `resolveCodexBin` no Windows junta todos os candidatos (PATH, `~/.codex/bin`, `Programs\codex`, npm `codex.js` e o nativo aninhado) e usa o de versão mais nova. Na abertura o robô mostra o Codex escolhido e, abaixo de 0.172.0, pede `npm install -g @openai/codex@latest`. O erro vira o tipo "Codex desatualizado" na aba de erros. Também corrigida a versão do robô no relatório (vinha "local"). Validação: 361 arquivos e 3.761 testes; `tsc` sem erros; e2e com Codex falso 0.154; workflow Windows instala 0.154 na frente do 0.172 no PATH e confere a escolha. Não confirmado: se o PC do Eduardo tem o 0.172 instalado (se não tiver, o robô agora diz para atualizar).
+
+## Sessão 2026-12-02 — robô envia os próprios erros ao app
+
+Antes a falha do robô (PC do operador) só aparecia no terminal; o servidor recebia apenas a liberação da foto. Agora cada falha (claim, download de referência obrigatória, geração do Codex, upload) é enviada para `POST /api/images/robot-error` (token do robô, liberada em `ROBOT_PATHS`) e gravada na `WebhookLog` com `type="robot_error"`, sem migration: `status` = tipo classificado, `statusCode` = HTTP do Codex, `error` = texto limpo (sem JWT, chaves, Bearer, token na URL e e-mails; até 1.500 caracteres, guardando o fim), `payload` = slot, fase, code, subreason, modelo, versão do Codex, sistema, modo do perfil, versão do robô e conta do Codex. Da saída do Codex vão só as linhas de erro (`codexErrorLines`), nunca o prompt. Teto de 300 registros/hora por projeto. Tela: `/usage?tab=erros` (admin), últimos 7 dias.
+
+Validação: 360 arquivos e 3.756 testes aprovados (3/26 ignorados); `tsc --noEmit` sem erros. Teste ponta a ponta roda o robô real com Codex falso devolvendo o 400 `model_not_in_accessible_catalog` e confere o envio ao servidor antes da saída com código 3. O harness desse teste passou a apagar só pastas `.codex-automatruth-*` (o log mudou em #157). `npm run lint` não está configurado no repo (abre o assistente do ESLint). Robôs só começam a enviar após reabrir (atualização automática).
+
+## Sessão 2026-12-01 — linha do TXT do Mac quebrava no Terminal
+
+Colada no Terminal do Mac (zsh interativo), a linha do `LEIA-ME-MAC.txt` morria com `zsh: event not found: /bin/bash`: o `!` de `"#!/bin/bash"` entre aspas duplas é expansão de histórico. Os testes de #153/#154 usaram `zsh -c`, que não expande histórico. Agora o shebang vai entre aspas simples (`lib/robot-launcher.ts`). Teste novo cola a linha num `zsh -f -i` real com `curl` falso; falha com o código anterior e passa com o novo (pulado onde não há `/bin/zsh`). Quem já tem o TXT antigo precisa baixar o ZIP de novo para ter a linha nova.
+
+## Sessão 2026-12-01 — robô no Windows preso na conta do primeiro uso
+
+Causa provável do HTTP 400 `model_not_in_accessible_catalog` só no robô do Windows: sem modo desenvolvedor o symlink do `auth.json` falha e `isolateCodexHome` copiava o arquivo uma vez, sem nunca ressincronizar. O robô seguia na conta/workspace do primeiro uso (o Codex renova o token dentro da cópia), enquanto o Codex interativo usava o login atual. No Mac o symlink sempre acompanhou o login. Código do Codex 0.172 (`codex-rs/login/src/auth/storage.rs`, `storage_file.rs`): grava `auth.json` por temporário + rename, resolve symlink e recusa hard link; cópia/hard link não têm conserto.
+
+Correção: o robô só isola o `CODEX_HOME` quando o `auth.json` é symlink para o real. Sem isso (Windows comum, cópia antiga ou credencial no cofre do sistema), usa o perfil normal do operador e separa o PNG e o uso de tokens pelo `session id` do `codex exec` (`generated_images/<id>/`, `rollout-...-<id>.jsonl`). Sem `session id` no perfil compartilhado, recusa em vez de escolher um PNG. Cópias antigas não são apagadas. O terminal do robô mostra o modo do perfil e a conta usada.
+
+Validação: 359 arquivos e 3.744 testes aprovados (3 arquivos/26 testes ignorados); `tsc --noEmit` sem erros. Os testes novos falham com o código anterior. `scripts/diagnostico-perfil-windows.mjs` roda o Codex CLI real com chave falsa: reproduz a cópia congelada após novo `codex login`, confirma o perfil normal com symlink negado e o `session id` igual ao nome da sessão gravada; passou no Mac e roda no workflow `robo-perfil-windows.yml` (windows-latest). Não validado: geração real de foto por conta autenticada no Windows.
+
+## Sessão 2026-11-17 — identidade amarela SOS Ponto Óleo e Filtro
+
+Projeto `cmwko7s2m0p32hr8d313jmpnj`: cor de destaque fixa `#FFF805` e instrução de predominância em fundos, cenário e grafismos; preserva a cor real do produto e fundo branco da capa. Aplica em briefs novos e em cache na API do robô e no worker, inclusive fallback sem brief. Outros projetos mantêm suas regras. Imagens existentes não são alteradas automaticamente.
+
+Validação: 355 arquivos de testes passaram (3 ignorados), 3.677 testes passaram (26 ignorados); `tsc --noEmit` sem erros. Cinco testes de identidade cobrem SOS, cache idempotente, fallback e isolamento. Modo padrão de cards é `ai`; o compositor opcional mantém sua limitação preexistente de contraste para cores claras. Sem migration ou escrita em dados de produtos.
+
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
+
+## Sessão 2026-11-12 — upload de fotos acima de 10 MB
+
+O middleware do Next truncava uploads acima de 10 MB antes de as rotas de fotos próprias e referências da IA receberem o formulário. Configurado `experimental.middlewareClientMaxBodySize: "50mb"` no Next 15.5.18; o limite vale para a requisição inteira, somando todos os arquivos. A mudança permite mais memória de buffering por upload concorrente.
+
+Validação na versão de produção isolada: reprodução com o carregador de configuração e o middleware reais do Next confirmou corpo de 11 MiB truncado em 10 MiB antes da mudança e íntegro depois; typecheck passou; suíte completa com 344 arquivos e 3.577 testes aprovados (3 arquivos e 26 testes pulados). Revisão independente sem achados impeditivos. A falha de conexões do Supabase foi tratada operacionalmente com reinício do projeto; não houve alteração de schema ou dados de produtos.
+
+## Sessão 2026-11-05 — planilha de produtos e atributos do Bling
+
+A aba Planilha usa uma grade escura única, com todas as colunas, seleção de blocos por arraste/Shift+setas, seleção por cabeçalhos, copiar/colar/recortar e desfazer/refazer. Famílias ficam agrupadas antes dos produtos simples, com recolhimento. As edições são rascunhos até Salvar alterações; erros mantêm os campos pendentes. Mudanças de tipo salvam filhos antes de converter o antigo principal. SKUs e vínculos são normalizados antes da validação; duplicações e trocas encadeadas que atingem códigos existentes são bloqueadas antes da primeira escrita (CSV transacional continua disponível).
+
+Atributos explícitos ficam em rawSpreadsheetData.BlingVariationAttributes, sem migration e sem alterar nome/SKU. API e CSV Bling priorizam o valor manual; CSV da Central permite editar a coluna opcional Atributos no Bling. Ausente preserva o valor, presente vazia volta ao fallback automático. A navegação Lista/Planilha usa botões na mesma guia, trava contra cliques repetidos e indicação de carregamento; rascunhos pedem confirmação antes de descartar. Consultas otimizadas, perfilamento e configuração de fotos atuais da main foram preservados.
+
+Validação: 3.577 testes aprovados em 344 arquivos, 26 testes em 3 arquivos ignorados pelas condições existentes; build de produção concluído. Regressão de SKUs com espaços falha sem a proteção e passa com ela. Revisão por agente sem bloqueadores após correção.
+
+Detalhes de uso: docs/planilha-produtos.md. Entrega em branch isolada de origin/main; nenhuma rotina de reparo de dados ou backup de clientes incluída.
+
+
+## Sessão 2026-11-05 — reprecificação de produtos ML prontos
+
+Produtos prontos voltam a ser elegíveis no botão Gerar precificação: a rodada recebe todos os produtos marcados, inclusive aqueles com preço já gerado/aprovado. O envio ao Bling mantém a ação e a exigência de aprovação existentes. Rótulo acessível da seleção informa os dois usos. Sem alteração no motor de preço ou nas outras plataformas.
+
+Teste anterior de exclusão de aprovados foi substituído por dois casos (pronto com/sem aprovação), verificando seleção, parâmetros, payload restrito aos marcados e bloqueio enquanto gera. Revisão independente sem achados. Validação na branch isolada: 340 arquivos / 3.560 testes aprovados, 3 arquivos / 26 testes ignorados; TypeScript e build passaram. A primeira execução com mais processos teve cinco timeouts em outros módulos; a suíte completa repetida com dois workers passou.
 
 ## Sessao 2026-10-26 (revogacao de quatro acessos)
 

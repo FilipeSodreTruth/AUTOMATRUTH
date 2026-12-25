@@ -34,7 +34,7 @@ import { generateArtDirection } from "../lib/image-art-direction";
 import { fromJsonString } from "../lib/json";
 import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
 import { renderInfoCard, finalizeAiCard } from "../lib/card-compositor";
-import { pinCardAccent } from "../lib/card-accent-fixo";
+import { pinCardAccent, pinProjectPhotoAccent } from "../lib/card-accent-fixo";
 import { imageBudget } from "../lib/image-budget";
 import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, isQuotaExhaustedError, createRateLimiter, planTeamLanes, splitByClientAccountState } from "../lib/worker-scheduling";
 import { getAccountUsage } from "../lib/client-account-db";
@@ -231,6 +231,7 @@ async function runCycle(): Promise<number> {
       }
     }
 
+    artDirection = pinProjectPhotoAccent(artDirection, product.projectId);
     console.log(`\n[${stamp()}] ${title} (${product.id}) - cards: ${slots.join(", ")}`);
     for (const slot of slots) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

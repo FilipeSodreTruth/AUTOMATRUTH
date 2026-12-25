@@ -577,17 +577,26 @@ const REASONING_PARAMS = {
 // foto). Devolve os que nao aparecem; quem chama so AVISA, nunca bloqueia.
 const MEDIDA = /(\d+(?:[.,]\d+)?)\s*(ml|litros?|l\/h|l|cm|mm|m|kg|g|t|w|v|mca|pe[çc]as|p[çc]s|%)(?![a-zà-ú])/gi;
 
+// Compara decimais sem converter para Number: evita arredondamento e preserva
+// valores grandes. Formatos de milhar/ambíguos continuam exigindo a escrita exata.
+function numeroComparavel(valor: string): string {
+  if (/^\d{1,3}\.\d{3}$/.test(valor)) return valor;
+  const partes = /^(\d+)(?:[.,](\d+))?$/.exec(valor);
+  if (!partes) return valor;
+  const fracao = (partes[2] || "").replace(/0+$/, "");
+  return partes[1] + (fracao ? `.${fracao}` : "");
+}
+
 export function numerosSemFonte(descricaoHtml: string, fonte: string): string[] {
   const texto = String(descricaoHtml || "").replace(/<[^>]+>/g, " ");
-  const src = String(fonte || "").toLowerCase();
+  // Captura o número completo: 57 não pode ser comprovado por 157,0, nem
+  // por um pedaço de 1.057,0. Não converte unidades nem interpreta milhares.
+  const numerosDaFonte = new Set(
+    (String(fonte || "").match(/(?<![\d.,])\d+(?:[.,]\d+)*/g) || []).map(numeroComparavel)
+  );
   const faltando = new Set<string>();
   for (const m of texto.matchAll(MEDIDA)) {
-    const n = m[1];
-    const variantes = [n, n.replace(",", "."), n.replace(".", ",")];
-    // Numero precisa estar na fonte como numero inteiro, nao pedaco de outro
-    // ("22" nao vale por estar dentro de "2022").
-    const presente = variantes.some((v) => new RegExp(`(^|[^\\d.,])${v.replace(/[.]/g, "\\.")}(?![\\d]|[.,]\\d)`).test(src));
-    if (!presente) faltando.add(m[0].trim());
+    if (!numerosDaFonte.has(numeroComparavel(m[1]))) faltando.add(m[0].trim());
   }
   return [...faltando];
 }

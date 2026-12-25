@@ -106,7 +106,7 @@ describe("POST /api/products/[id]/own-images", () => {
 
 describe("POST /api/products/[id]/extra-images", () => {
   it.each([['próprias', ownImagesPOST], ['extras', extraImagesPOST]])('upload de fotos %s excessivo não hospeda, escreve ou debita', async (_name, post) => {
-    const request = new Request('http://localhost/api', { method: 'POST', headers: { 'content-type': 'multipart/form-data; boundary=x', 'content-length': String(25 * 1024 * 1024) }, body: 'x' });
+    const request = new Request('http://localhost/api', { method: 'POST', headers: { 'content-type': 'multipart/form-data; boundary=x', 'content-length': String(51 * 1024 * 1024) }, body: 'x' });
     const res = await post(request, params);
     expect(res.status).toBe(413);
     expect(productUpdate).not.toHaveBeenCalled();

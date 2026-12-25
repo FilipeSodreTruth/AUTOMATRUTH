@@ -71,7 +71,7 @@ export function ImageLightbox() {
       // Ctrl/Cmd/Shift-clique continua abrindo em nova aba, como o usuario espera.
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, button, label, [role='button'], [contenteditable]:not([contenteditable='false']), [data-lightbox-ignore]")) return;
+      if (target?.closest("input, textarea, select, option, button, label, [role='button'], [role='textbox'], [role='combobox'], [contenteditable]:not([contenteditable='false']), [data-lightbox-ignore]")) return;
       const anchor = target?.closest?.("a");
       if (anchor instanceof HTMLAnchorElement) {
         if (anchor.hasAttribute("download") || !IMAGE_HREF.test(anchor.getAttribute("href") || "")) return;

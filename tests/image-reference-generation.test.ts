@@ -24,7 +24,7 @@ const sendUpload = (body: Record<string, unknown> = {}) => upload(request("image
 beforeEach(() => {
   vi.resetAllMocks();
   image = { id: "img", status: "generating", updatedAt: new Date(), storagePath: "old.jpg", ideaBrief: null, generationId:"generate:current",publicUrl:"https://cdn/old.jpg" };
-  mock.product.mockResolvedValue({ id: "p1", projectId: "project", project: { erp: "bling" } });
+  mock.product.mockResolvedValue({ id: "p1", projectId: "project", project: { erp: "bling", imageSet: "padrao", owner: { clientAccountId: null } } });
   mock.project.mockResolvedValue({ id: "project", ownerId: "u" });
   mock.session.mockResolvedValue({ id: "u", email: "u@example.com" }); mock.access.mockResolvedValue(true);
   mock.token.mockResolvedValue({ scope: "robot", projectId: "project" }); mock.gate.mockResolvedValue(null);

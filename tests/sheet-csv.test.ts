@@ -23,6 +23,12 @@ const prod = (over: Partial<ExportProductRow> = {}): ExportProductRow => ({
 });
 
 describe("productToCsvRow", () => {
+  it("exporta e relê atributos com ponto e vírgula sem alterar o nome", () => {
+    const csv = productsToCsv([prod({ relationType: "variation", rawSpreadsheetData: JSON.stringify({ BlingVariationAttributes: "Cor:Branco;Tamanho:33" }) })]);
+    const { rows } = parseTableToCanonical(csv);
+    expect(rows[0]["Atributos no Bling"]).toBe("Cor:Branco;Tamanho:33");
+    expect(rows[0]["Nome do Produto"]).toBe("Faca Chef");
+  });
   it("mapeia campos do produto + rawSpreadsheetData nas colunas oficiais", () => {
     const r = productToCsvRow(prod());
     expect(r["Código SKU"]).toBe("100");
@@ -58,7 +64,7 @@ describe("productsToCsv", () => {
     const [header, line] = csv.split("\r\n");
     // Identidade no fim de proposito: no meio, deslocaria a ordem posicional que
     // o "colar so os dados" memoriza (ColumnMapping).
-    expect(header).toBe([...REQUIRED_SPREADSHEET_COLUMNS.slice(0, 2), "SKU do pai", ...REQUIRED_SPREADSHEET_COLUMNS.slice(2), "ID", "ID Bling"].join(";"));
+    expect(header).toBe([...REQUIRED_SPREADSHEET_COLUMNS.slice(0, 2), "SKU do pai", ...REQUIRED_SPREADSHEET_COLUMNS.slice(2), "ID", "ID Bling", "Atributos no Bling"].join(";"));
     expect(line).toContain('"Faca; grande"'); // aspas por causa do ;
   });
 

@@ -5,10 +5,11 @@ describe("parseImageSet", () => {
   it("aceita os conjuntos conhecidos", () => {
     expect(parseImageSet("padrao")).toBe("padrao");
     expect(parseImageSet("roupa")).toBe("roupa");
+    expect(parseImageSet("moveis")).toBe("moveis");
   });
 
   it("recusa qualquer outro valor", () => {
-    expect(parseImageSet("moveis")).toBeNull();
+    expect(parseImageSet("desconhecido")).toBeNull();
     expect(parseImageSet("")).toBeNull();
     expect(parseImageSet(null)).toBeNull();
     expect(parseImageSet(7)).toBeNull();
@@ -22,8 +23,8 @@ describe("imageSetLabel", () => {
     expect(imageSetLabel("qualquer-coisa")).toBe("Padrão");
   });
 
-  it("IMAGE_SETS lista os dois conjuntos, padrao primeiro", () => {
-    expect(IMAGE_SETS.map((s) => s.id)).toEqual(["padrao", "roupa"]);
+  it("IMAGE_SETS lista os três conjuntos, padrao primeiro", () => {
+    expect(IMAGE_SETS.map((s) => s.id)).toEqual(["padrao", "roupa", "moveis"]);
   });
 });
 
@@ -73,7 +74,7 @@ describe("imageSetOf", () => {
   it("cai em padrao com projeto nulo, undefined ou com valor de conjunto invalido", () => {
     expect(imageSetOf(null)).toBe("padrao");
     expect(imageSetOf(undefined)).toBe("padrao");
-    expect(imageSetOf({ imageSet: "moveis", owner: { clientAccountId: null } })).toBe("padrao");
+    expect(imageSetOf({ imageSet: "desconhecido", owner: { clientAccountId: null } })).toBe("padrao");
     expect(imageSetOf({ imageSet: null, owner: { clientAccountId: null } })).toBe("padrao");
   });
 

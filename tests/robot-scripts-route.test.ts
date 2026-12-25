@@ -8,7 +8,7 @@ import { GET } from "@/app/api/images/robot-scripts/route";
 // tarball do GitHub em repo privado).
 describe("/api/images/robot-scripts", () => {
   it("entrega o robo num zip com scripts/ exatamente 2 niveis abaixo da raiz", async () => {
-    const zip = await JSZip.loadAsync(await (await GET()).arrayBuffer());
+    const zip = await JSZip.loadAsync(await (await GET(new Request("http://localhost/api/images/robot-scripts"))).arrayBuffer());
     const nomes = Object.keys(zip.files).filter((n) => !zip.files[n].dir);
     expect(nomes).toContain("automatruth/scripts/codex-image-robot.mjs");
     // Toda dependência ESM local do robô precisa estar no pacote instalado.

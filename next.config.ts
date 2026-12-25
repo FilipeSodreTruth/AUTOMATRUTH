@@ -1,11 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Preserva uploads de fotos acima do limite padrao de 10 MB do middleware.
+    // Limite por requisicao, incluindo todos os arquivos do envio.
+    middlewareClientMaxBodySize: "50mb"
+  },
   output: "standalone",
   outputFileTracingRoot: process.cwd(),
-  // Image uploads: 20 MiB/file, 24 MiB/route body, with multipart headroom here.
-  // Next 15 otherwise clones only 10 MiB and truncates the route's request body.
-  experimental: { middlewareClientMaxBodySize: '25mb' },
   // satori/resvg/sharp tem binario NATIVO (.node). Antes so o worker de imagens
   // os usava (fora do webpack), mas a tabela de medidas do conjunto roupa e
   // desenhada dentro de uma rota do Next - sem isto o build quebra com

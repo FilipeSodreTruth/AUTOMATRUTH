@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { FURNITURE_IMAGE_SET, buildFurniturePrompt } from "./furniture-image-set.mjs";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 
@@ -478,7 +479,7 @@ const IMAGE_SET_ROUPA = IMAGE_SET.map((img) => {
   return img;
 });
 
-const CONJUNTOS = { padrao: IMAGE_SET, roupa: IMAGE_SET_ROUPA };
+const CONJUNTOS = { padrao: IMAGE_SET, roupa: IMAGE_SET_ROUPA, moveis: FURNITURE_IMAGE_SET };
 
 // Artes de um conjunto. Conjunto desconhecido cai no padrao - nunca deixa o
 // robo/worker sem prompt.
@@ -574,7 +575,10 @@ function renderArtDirection(ad, img, { sceneOnly = false, cenaUnica = true } = {
 // do padrao pelo spread do IMAGE_SET_ROUPA). Contradicao dessas o gerador resolve
 // pela regra generica - e a arte saia igual a de sempre, no worker PAGO. Por isso
 // o conjunto precisa chegar ate aqui: nao da pra decidir isso so pelo slot.
-export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1, artDirection = null, correction = "", target = "codex", sceneOnly = false, imageSet = "padrao", plainPrint = false, sensitiveLevel = 0 } = {}) {
+export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1, styleReferenceCount = 0, artDirection = null, correction = "", target = "codex", sceneOnly = false, imageSet = "padrao", plainPrint = false, sensitiveLevel = 0 } = {}) {
+  // Móveis é um conjunto fixo: não herda base genérica, preservação de marca,
+  // diretor de arte ou regras de variação de câmera que quebrariam o hover.
+  if (imageSet === "moveis") return buildFurniturePrompt(img, { title, desc, correction, imageCount, styleReferenceCount });
   const imageNum = String(img.key).charAt(0); // "1".."4"
   const isGraphics = Boolean(img.withGraphics);
   const hasBrief = artDirection && typeof artDirection === "object";

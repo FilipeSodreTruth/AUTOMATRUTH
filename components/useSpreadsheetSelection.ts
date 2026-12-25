@@ -9,7 +9,7 @@ const sameCell = (a: CellPosition, b: CellPosition) => a.row === b.row && a.col 
 type Editor = { cell: CellPosition; value: string };
 
 export function useSpreadsheetSelection({ rows, columns, onChange, onNotice }: {
-  rows: SheetRow[]; columns: string[]; onChange: (rows: SheetRow[]) => void; onNotice: (notice: string | null) => void;
+  rows: SheetRow[]; columns: string[]; onChange: (rows: SheetRow[]) => void | boolean; onNotice: (notice: string | null) => void;
 }) {
   const tableRef = useRef<HTMLTableElement>(null);
   const [selection, setSelection] = useState<CellSelection>({ anchor: origin, focus: origin });
@@ -54,11 +54,14 @@ export function useSpreadsheetSelection({ rows, columns, onChange, onNotice }: {
   function changeRows(next: SheetRow[]) {
     const current = history.current;
     // Não cria entradas vazias (Escape, editor sem mudanças, limpar célula vazia).
-    if (next === current.rows || JSON.stringify(next) === JSON.stringify(current.rows)) return;
+    if (next === current.rows || JSON.stringify(next) === JSON.stringify(current.rows)) return true;
+    // Catalogos existentes podem rejeitar linhas novas. Um bloco recusado nao
+    // pode entrar no historico nem contaminar a proxima edicao.
+    if (onChange(next) === false) return false;
     current.past = [...current.past, current.rows].slice(-100);
     current.future = [];
     current.rows = next;
-    onChange(next);
+    return true;
   }
 
   function undo(redo = false) {
@@ -169,7 +172,7 @@ export function useSpreadsheetSelection({ rows, columns, onChange, onNotice }: {
     if (text === "") return;
     try {
       const result = pasteSelection(rows, columns, selected, parseClipboard(text));
-      changeRows(result.rows); setSelection(result.selection); onNotice(null);
+      if (changeRows(result.rows)) { setSelection(result.selection); onNotice(null); }
     } catch (error) {
       onNotice(error instanceof Error ? error.message : "Não foi possível colar o bloco.");
     }
@@ -216,6 +219,7 @@ export function useSpreadsheetSelection({ rows, columns, onChange, onNotice }: {
 
   return {
     tableRef, selection: selected, cellProps, editorProps, changeRows, onKeyDown, onCopy, onPaste,
+    selectRange: (range: CellSelection) => { finishEditing(true); setSelection(range); focusCell(range.anchor); },
     undo: () => undo(), redo: () => undo(true),
     canUndo: history.current.past.length > 0, canRedo: history.current.future.length > 0
   };

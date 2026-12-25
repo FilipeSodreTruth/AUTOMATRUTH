@@ -6,6 +6,7 @@
 //
 // Usa a MESMA definicao de finalizado do relatorio (finalizeProduct), entao um
 // produto apagado continua contando igual a um vivo.
+import { imageSetOf } from "@/lib/image-sets";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { finalizeProduct, hasCopyContent, type ReportProduct } from "@/lib/product-report";
 
@@ -31,7 +32,7 @@ export async function recordDeletedProducts(
         createdAt: true,
         updatedAt: true,
         ownImages: true,
-        project: { select: { name: true, requiredPhotoCount: true, baseOnly: true } },
+        project: { select: { name: true, imageSet: true, requiredPhotoCount: true, baseOnly: true, owner: { select: { clientAccountId: true } } } },
         aiGenerations: {
           orderBy: { createdAt: "desc" },
           select: { status: true, titleSeo: true, descriptionHtml: true, approvedByEmail: true, approvedAt: true, createdAt: true, updatedAt: true },
@@ -45,6 +46,7 @@ export async function recordDeletedProducts(
         id: p.id,
         projectId: p.projectId,
         projectName: p.project?.name ?? null,
+        imageSet: imageSetOf(p.project),
         requiredPhotoCount: p.project?.requiredPhotoCount,
         baseOnly: p.project?.baseOnly,
         createdAt: p.createdAt,

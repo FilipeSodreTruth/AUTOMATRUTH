@@ -25,7 +25,7 @@ import { fromJsonString } from "@/lib/json";
 import { imageThumb } from "@/lib/image-thumb";
 import { ProductThumbnail } from "@/components/ProductThumbnail";
 import { saveFilteredQueue } from "@/lib/filtered-queue";
-import { ALL_SLOTS } from "@/lib/image-roles";
+import { requiredSlotsOf } from "@/lib/image-sets";
 import { scorePercent } from "@/components/Badges";
 
 // Filtro por estado das imagens (só admin). Mesmas 6 opções do grid antigo.
@@ -59,8 +59,8 @@ type SlotImage = { slot: string; status: string; publicUrl: string | null };
 
 // A foto de fundo branco pra moldura principal: so conta se ja tem imagem de
 // verdade (nao "gerando") e nao foi rejeitada.
-function fundoBrancoUrl(images: SlotImage[]): string {
-  const img = images.find((i) => i.slot === "1-fundo-branco");
+function fundoBrancoUrl(images: SlotImage[], imageSet?: string): string {
+  const img = images.find((i) => i.slot === requiredSlotsOf(imageSet)[0]);
   if (!img?.publicUrl) return "";
   if (img.status !== "pending_review" && img.status !== "approved") return "";
   return img.publicUrl;
@@ -565,7 +565,7 @@ function ProductsWorklistContent({
               const s = statusHumano(eff);
               const ownPhotos = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
               const myPhoto = product.manualPhotoUrl?.trim() ? product.manualPhotoUrl : ownPhotos[0] || "";
-              const aiPhoto = fundoBrancoUrl(product.images);
+              const aiPhoto = fundoBrancoUrl(product.images, product.imageSet);
               const framePhoto = aiPhoto || myPhoto;
               // undefined = URL legada que nao e foto (pagina do ML, link
               // assinado expirado, proxy aninhado). Cai no estado "sem foto" em
@@ -601,7 +601,7 @@ function ProductsWorklistContent({
                         )}
                         {!product.useOwnImages && (
                           <div className="grid grid-cols-2 gap-0.5" title="Fotos do anúncio (clique para revisar)">
-                            {ALL_SLOTS.map((slot) => {
+                            {requiredSlotsOf(product.imageSet).map((slot) => {
                               const img = product.images.find((i) => i.slot === slot);
                               const tone = img ? SLOT_TONE_VAR[img.status] : undefined;
                               return img?.publicUrl ? (
@@ -912,9 +912,14 @@ function ProductsWorklistContent({
           </>
         )}
         {projectErp === "olist" && (
-          <Button className="w-full" onClick={onSendOlist} disabled={!selectedIds.size || olist.exporting}>
-            {olist.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Olist
-          </Button>
+          <>
+            <Button className="w-full" variant="secondary" onClick={() => void olist.downloadSheet([...selectedIds])} disabled={!selectedIds.size || olist.downloadingSheet || olist.exporting}>
+              {olist.downloadingSheet ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Baixar planilha
+            </Button>
+            <Button className="w-full" onClick={onSendOlist} disabled={!selectedIds.size || olist.exporting || olist.downloadingSheet}>
+              {olist.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Olist
+            </Button>
+          </>
         )}
         {mostraCategoria && (
           <Button className="w-full" variant="secondary" onClick={() => setChangingCategory((v) => !v)} disabled={!selectedIds.size}>

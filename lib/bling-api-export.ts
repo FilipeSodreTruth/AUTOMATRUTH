@@ -5,6 +5,7 @@ import {
   variationPromptIncludesManualDescriptions
 } from "@/lib/ai-copy";
 import { fromJsonString } from "@/lib/json";
+import { resolveBlingAttributes } from "@/lib/bling-variation-attributes";
 import {
   ExportProduct,
   approvedImageLinks,
@@ -153,7 +154,7 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
         situacao: "A" as const,
         formato: "S" as const,
         condicao: BLING_CONDICAO_NOVO,
-        variacao: { nome: variationAttribute(child.originalName, parent.originalName) },
+        variacao: { nome: resolveBlingAttributes(child, parent.originalName) },
         ...(childHtml ? { descricaoCurta: childHtml, descricaoComplementar: childHtml } : {}),
         ...(variationLinks.length ? { midia: { imagens: { imagensURL: variationLinks.map((link) => ({ link })) } } } : {}),
         ...sharedFields(child, payload.preco)

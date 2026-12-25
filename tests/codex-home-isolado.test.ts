@@ -1,9 +1,10 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // @ts-expect-error -- .mjs sem .d.mts pareada (convencao do repo)
-import { generatedImageDirs, isolateCodexHome, listPngs, readCodexAccountIdentity, runCodexImage } from "../scripts/codex-image-lib.mjs";
+import { codexHomeMode, generatedImageDirs, isolateCodexHome, latestSessionUsage, listPngs, parseCodexSessionId, readCodexAccountIdentity, runCodexImage } from "../scripts/codex-image-lib.mjs";
 
 // JWT falso so pra teste: header/assinatura sao lixo, so o payload (base64url)
 // importa - readCodexAccountIdentity nao valida assinatura, so decodifica.
@@ -20,7 +21,16 @@ function jwtFalso(claims: Record<string, unknown>) {
 const criados: string[] = [];
 let codexHomeOriginal: string | undefined;
 
-beforeEach(() => { codexHomeOriginal = process.env.CODEX_HOME; });
+// Perfil "normal" FALSO por teste: nunca symlinkar o ~/.codex real da maquina
+// (ver incidente 2026-09-03 mais abaixo).
+let perfilNormal: string;
+beforeEach(() => {
+  codexHomeOriginal = process.env.CODEX_HOME;
+  perfilNormal = mkdtempSync(join(tmpdir(), "codex-perfil-normal-"));
+  criados.push(perfilNormal);
+  writeFileSync(join(perfilNormal, "auth.json"), JSON.stringify({ tokens: { id_token: jwtFalso({ email: "atual@exemplo.com" }) } }));
+  process.env.CODEX_HOME = perfilNormal;
+});
 afterEach(() => {
   if (codexHomeOriginal === undefined) delete process.env.CODEX_HOME;
   else process.env.CODEX_HOME = codexHomeOriginal;
@@ -82,6 +92,7 @@ describe("colheita do PNG gerado", () => {
   }
 
   it("um PNG gerado = sucesso, mesmo aparecendo nas duas varreduras", () => {
+    process.env.CODEX_HOME = perfilNormal;
     const home = isolateCodexHome("token-colheita-1");
     criados.push(home);
     const dir = mkdtempSync(join(tmpdir(), "codex-teste-"));
@@ -123,8 +134,7 @@ describe("modelo do Codex no robo", () => {
   });
 
   function argsDoCodex() {
-    isolateCodexHome("token-modelo");
-    criados.push(process.env.CODEX_HOME!);
+    criados.push(isolateCodexHome("token-modelo"));
     const dir = mkdtempSync(join(tmpdir(), "codex-teste-"));
     criados.push(dir);
     const bin = join(dir, "codex-args.sh");
@@ -134,9 +144,9 @@ describe("modelo do Codex no robo", () => {
     return readFileSync(join(dir, "args.txt"), "utf8").split("\n");
   }
 
-  it("fixa gpt-5.6-terra por padrao", () => {
+  it("fixa gpt-6.1-terra por padrao", () => {
     delete process.env.CODEX_MODEL;
-    expect(argsDoCodex()).toContain('model="gpt-5.6-terra"');
+    expect(argsDoCodex()).toContain('model="gpt-6.1-terra"');
   });
 
   it("CODEX_MODEL troca o modelo", () => {
@@ -188,5 +198,106 @@ describe("readCodexAccountIdentity", () => {
     const dir = homeTmpLimpo();
     writeFileSync(join(dir, "auth.json"), "{ isso nao e json");
     expect(readCodexAccountIdentity()).toBeNull();
+  });
+});
+
+// INCIDENTE 2026-11/12: Windows sem modo desenvolvedor nao cria symlink; a versao
+// antiga copiava o auth.json UMA vez e nunca mais sincronizava. O robo ficava na
+// conta do primeiro uso enquanto o Codex interativo usava o login atual - HTTP 400
+// model_not_in_accessible_catalog so no robo. Copia nao serve: o Codex 0.172
+// troca o auth.json por rename e rotaciona o refresh token.
+describe("perfil do Codex sem symlink (Windows)", () => {
+  const semSymlink = () => { throw Object.assign(new Error("EPERM: symlink"), { code: "EPERM" }); };
+  const unixOnly = process.platform === "win32" ? it.skip : it;
+
+  it("symlink negado: usa o perfil normal, sem copiar auth.json", () => {
+    const home = isolateCodexHome("token-win-sem-symlink", { criarSymlink: semSymlink });
+    expect(home).toBe(perfilNormal);
+    expect(process.env.CODEX_HOME).toBe(perfilNormal);
+    expect(codexHomeMode()).toBe("compartilhado");
+    expect(readCodexAccountIdentity()).toEqual({ email: "atual@exemplo.com" });
+  });
+
+  it("copia velha de outra conta na pasta isolada nao e mais usada", () => {
+    const isoladoAntigo = isolateCodexHome("token-copia-velha", { criarSymlink: semSymlink });
+    expect(isoladoAntigo).toBe(perfilNormal);
+    // Simula a versao antiga: copia regular, da conta do primeiro uso.
+    process.env.CODEX_HOME = perfilNormal;
+    const pasta = join(homedir(), ".codex-automatruth-" + createHash("sha256").update("token-copia-velha").digest("hex").slice(0, 10));
+    criados.push(pasta);
+    rmSync(join(pasta, "auth.json"), { force: true }); // sobra de execucao anterior
+    writeFileSync(join(pasta, "auth.json"), JSON.stringify({ tokens: { id_token: jwtFalso({ email: "antiga@exemplo.com" }) } }));
+
+    // Mesmo onde o symlink funciona, uma copia regular ja existente nao vira perfil.
+    const home = isolateCodexHome("token-copia-velha");
+    expect(home).toBe(perfilNormal);
+    expect(codexHomeMode()).toBe("compartilhado");
+    expect(readCodexAccountIdentity()).toEqual({ email: "atual@exemplo.com" });
+    expect(readFileSync(join(pasta, "auth.json"), "utf8")).toContain("eyJ"); // nao apagamos a copia
+  });
+
+  unixOnly("com symlink, o login novo no perfil normal vale na hora para o robo", () => {
+    const home = isolateCodexHome("token-relogin");
+    criados.push(home);
+    expect(codexHomeMode()).toBe("isolado");
+    expect(lstatSync(join(home, "auth.json")).isSymbolicLink()).toBe(true);
+    writeFileSync(join(perfilNormal, "auth.json"), JSON.stringify({ tokens: { id_token: jwtFalso({ email: "nova@exemplo.com" }) } }));
+    expect(readCodexAccountIdentity()).toEqual({ email: "nova@exemplo.com" });
+  });
+
+  it("sem auth.json no perfil normal (cofre do sistema): usa o perfil normal", () => {
+    rmSync(join(perfilNormal, "auth.json"));
+    expect(isolateCodexHome("token-cofre")).toBe(perfilNormal);
+    expect(codexHomeMode()).toBe("compartilhado");
+  });
+
+  it("le o session id do cabecalho do codex exec", () => {
+    const saida = "OpenAI Codex v0.172.0\n--------\nworkdir: C:\\x\nmodel: gpt-6.1-terra\nsession id: 01A232DC-cbf0-78a1-8146-835733e92cf2\n--------";
+    expect(parseCodexSessionId(saida)).toBe("01a232dc-cbf0-78a1-8146-835733e92cf2");
+    expect(parseCodexSessionId("sem cabecalho")).toBeNull();
+  });
+
+  // Perfil compartilhado = mesma generated_images do Codex interativo. O PNG
+  // certo e o da pasta da sessao desta execucao, nunca "o mais novo".
+  function codexComSessao(dir: string, sessao: string, outraSessao?: string) {
+    const base = join(process.env.CODEX_HOME!, "generated_images");
+    const linhas = ["#!/bin/bash", `echo 'session id: ${sessao}' >&2`, `mkdir -p '${base}/${sessao}'`, `echo meu > '${base}/${sessao}/exec-1.png'`];
+    if (outraSessao) linhas.push(`mkdir -p '${base}/${outraSessao}'`, `echo outro > '${base}/${outraSessao}/exec-9.png'`);
+    linhas.push("exit 0");
+    const bin = join(dir, "codex-sessao.sh");
+    writeFileSync(bin, linhas.join("\n"));
+    chmodSync(bin, 0o755);
+    return bin;
+  }
+
+  unixOnly("perfil compartilhado: pega o PNG da propria sessao mesmo com outro PNG novo", () => {
+    isolateCodexHome("token-sessao", { criarSymlink: semSymlink });
+    const dir = mkdtempSync(join(tmpdir(), "codex-teste-"));
+    criados.push(dir);
+    const bin = codexComSessao(dir, "01a232dc-0000-7000-8000-00000000aaaa", "01a232dc-0000-7000-8000-00000000bbbb");
+    const r = runCodexImage({ images: [], prompt: "gere", codexBin: bin, codexExtra: [] });
+    expect(r.ok).toBe(true);
+    expect(r.path).toBe(join(perfilNormal, "generated_images", "01a232dc-0000-7000-8000-00000000aaaa", "exec-1.png"));
+  });
+
+  unixOnly("perfil compartilhado sem session id na saida: recusa em vez de chutar", () => {
+    isolateCodexHome("token-sem-sessao", { criarSymlink: semSymlink });
+    const dir = mkdtempSync(join(tmpdir(), "codex-teste-"));
+    criados.push(dir);
+    const bin = join(dir, "codex-mudo.sh");
+    writeFileSync(bin, ["#!/bin/bash", `mkdir -p '${perfilNormal}/generated_images/s'`, `echo x > '${perfilNormal}/generated_images/s/exec.png'`, "exit 0"].join("\n"));
+    chmodSync(bin, 0o755);
+    const r = runCodexImage({ images: [], prompt: "gere", codexBin: bin, codexExtra: [] });
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/session id/);
+  });
+
+  it("uso de tokens vem da sessao desta execucao, nao da interativa", () => {
+    const dia = join(perfilNormal, "sessions", "2026", "12", "01");
+    mkdirSync(dia, { recursive: true });
+    const ev = (total: number) => JSON.stringify({ payload: { type: "token_count", info: { total_token_usage: { total_tokens: total, input_tokens: 1, output_tokens: 1 } } } });
+    writeFileSync(join(dia, "rollout-2026-12-01T10-00-00-aaaa.jsonl"), ev(111) + "\n");
+    writeFileSync(join(dia, "rollout-2026-12-01T10-00-01-bbbb.jsonl"), ev(999) + "\n");
+    expect(latestSessionUsage(0, "aaaa")?.tokens.total).toBe(111);
   });
 });

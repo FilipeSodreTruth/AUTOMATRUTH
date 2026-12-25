@@ -1,4 +1,10 @@
 export type ImageRole = "photographic" | "text";
+import { FURNITURE_IMAGE_SET } from "../scripts/furniture-image-set.mjs";
+
+export const FURNITURE_SLOTS: readonly string[] = FURNITURE_IMAGE_SET.map((item) => item.key);
+export const GENERATED_SLOTS: readonly string[] = [
+  "1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada", ...FURNITURE_SLOTS,
+];
 
 // Ordem canonica dos 4 slots (mesma do robo / codex-image-lib).
 export const ALL_SLOTS = ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"] as const;
@@ -20,17 +26,26 @@ export const SIZE_CHART_SLOT = "tabela-medidas";
 // antigos continuam exigindo quatro no total; novos exigem seis. Tabela de medidas
 // nunca conta.
 
-export function countsAsRequiredPhoto(slot: string | null | undefined, requiredPhotoCount = 4): boolean {
-  if (slot === SIZE_CHART_SLOT) return false;
+export function countsAsRequiredPhoto(
+  slot: string | null | undefined,
+  requiredCountOrImageSet: number | string | null | undefined = 4,
+  imageSetOrRequiredCount?: string | number | null,
+): boolean {
+  const imageSet = typeof requiredCountOrImageSet === "string" ? requiredCountOrImageSet
+    : typeof imageSetOrRequiredCount === "string" ? imageSetOrRequiredCount : "padrao";
+  const requiredPhotoCount = typeof requiredCountOrImageSet === "number" ? requiredCountOrImageSet
+    : typeof imageSetOrRequiredCount === "number" ? imageSetOrRequiredCount : 4;
+  if (imageSet === "moveis") return FURNITURE_SLOTS.includes(slot ?? "") || /^extra-\d+$/.test(slot ?? "");
+  if (FURNITURE_SLOTS.includes(slot ?? "") || slot === SIZE_CHART_SLOT) return false;
   if ((REFERENCE_SLOTS as readonly string[]).includes(slot ?? "")) return requiredPhotoCount >= 6;
   return true;
 }
 
-// O status antigo da fila sempre considerou os slots de referência na contagem.
-// Mantemos isso para a fila, enquanto os gates de finalização/exportação usam a
-// regra de referência opcional por projeto acima.
-export function countsTowardsPhotoStatus(slot: string | null | undefined): boolean {
-  return slot !== SIZE_CHART_SLOT;
+// A fila histórica conta referências opcionais, enquanto os gates de exportação
+// usam a meta configurada. Cada conjunto só conta suas próprias fotos.
+export function countsTowardsPhotoStatus(slot: string | null | undefined, imageSet = "padrao"): boolean {
+  if (imageSet === "moveis") return countsAsRequiredPhoto(slot, imageSet);
+  return slot !== SIZE_CHART_SLOT && !FURNITURE_SLOTS.includes(slot ?? "");
 }
 
 export const IMAGE_ROLES: Record<string, ImageRole> = {
@@ -38,6 +53,7 @@ export const IMAGE_ROLES: Record<string, ImageRole> = {
   "4-ambientada": "photographic",
   "2-especificacoes": "text",
   "3-avaliacoes": "text",
+  ...Object.fromEntries(FURNITURE_IMAGE_SET.map((item) => [item.key, item.withGraphics ? "text" : "photographic"])) as Record<string, ImageRole>,
 };
 
 export const ROLE_DEFAULTS: Record<ImageRole, { model: string; quality: string }> = {

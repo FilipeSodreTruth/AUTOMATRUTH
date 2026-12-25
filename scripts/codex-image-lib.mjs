@@ -1,10 +1,10 @@
 // Execucao no Codex (image_gen). Os PROMPTS moram em image-prompt.mjs (fonte unica,
 // usada tambem pelo worker de servidor). Re-exportados aqui para compatibilidade.
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, statSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 export { IMAGE_SET, imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, commonRules, FIDELITY, FORBIDDEN_COPY, BRAND_STYLE, CATEGORY_AMBIANCE } from "./image-prompt.mjs";
 
 // INCIDENTE 2026-08-31: o Codex salva todo PNG em ~/.codex/generated_images, um
@@ -18,22 +18,68 @@ export { IMAGE_SET, imageSetFor, buildPrompt, buildReferenceStylePrompt, buildId
 // diretorio compartilhado pra colidir. O auth.json vai por SYMLINK para o
 // arquivo real (nao copia): o Codex rotaciona o refresh token nele, e uma copia
 // por pasta faria um robo invalidar o login dos outros.
-export function isolateCodexHome(seed) {
+//
+// INCIDENTE 2026-11/12 (Windows, HTTP 400 model_not_in_accessible_catalog): no
+// Windows sem modo desenvolvedor o symlink falha e a versao antiga COPIAVA o
+// auth.json uma unica vez - e nunca mais sincronizava (existsSync(destino)). O
+// robo ficava preso na conta/workspace do primeiro uso (o proprio Codex renova o
+// token dentro da copia, entao o login "funciona", mas na conta antiga) enquanto
+// o Codex interativo usava o login atual. Copia nao tem conserto: o Codex 0.172
+// grava auth.json por arquivo temporario + rename (resolve symlink, mas recusa
+// hard link) e rotaciona o refresh token - duas copias se revogam ("refresh
+// token was revoked"). Por isso: so isola quando o auth.json e SYMLINK. Sem
+// symlink, o robo usa o perfil normal do operador (mesmo login do interativo)
+// e acha o PNG dele pelo "session id" da execucao (generated_images/<sessao>/).
+let modoPerfil = "isolado";
+export function codexHomeMode() { return modoPerfil; }
+
+function apontaPara(destino, origem) {
+  try { return lstatSync(destino).isSymbolicLink() && resolve(dirname(destino), readlinkSync(destino)) === resolve(origem); }
+  catch { return false; }
+}
+
+export function isolateCodexHome(seed, { criarSymlink = symlinkSync } = {}) {
   const real = process.env.CODEX_HOME || join(homedir(), ".codex");
   const marca = createHash("sha256").update(String(seed || "default")).digest("hex").slice(0, 10);
   const isolado = join(homedir(), `.codex-automatruth-${marca}`);
-  mkdirSync(join(isolado, "generated_images"), { recursive: true });
-  for (const nome of ["auth.json", "config.toml"]) {
-    const origem = join(real, nome);
-    const destino = join(isolado, nome);
-    if (!existsSync(origem) || existsSync(destino)) continue;
-    // Windows sem modo desenvolvedor nao cria symlink: cai pra copia. O login
-    // ainda funciona; so o refresh deixa de ser compartilhado (ver acima).
-    try { symlinkSync(origem, destino); }
-    catch { try { copyFileSync(origem, destino); } catch { /* segue sem */ } }
+  const authOrigem = join(real, "auth.json");
+  const authDestino = join(isolado, "auth.json");
+  // Sem auth.json no perfil normal (sem login, ou credencial no cofre do sistema,
+  // que e chaveado pelo caminho do CODEX_HOME) nao ha o que compartilhar.
+  let compartilhaLogin = false;
+  if (existsSync(authOrigem)) {
+    mkdirSync(join(isolado, "generated_images"), { recursive: true });
+    if (apontaPara(authDestino, authOrigem)) compartilhaLogin = true;
+    else if (!existsSync(authDestino) && !isSymlinkQuebrado(authDestino)) {
+      try { criarSymlink(authOrigem, authDestino); compartilhaLogin = true; } catch { /* Windows sem permissao */ }
+    }
+    // auth.json COPIA (versao antiga no Windows) fica onde esta, sem uso: nao
+    // apagamos nada do PC do operador.
   }
+  if (!compartilhaLogin) {
+    modoPerfil = "compartilhado";
+    process.env.CODEX_HOME = real;
+    return real;
+  }
+  const cfgOrigem = join(real, "config.toml");
+  const cfgDestino = join(isolado, "config.toml");
+  if (existsSync(cfgOrigem) && !existsSync(cfgDestino) && !isSymlinkQuebrado(cfgDestino)) {
+    try { criarSymlink(cfgOrigem, cfgDestino); } catch { /* segue com o padrao do Codex */ }
+  }
+  modoPerfil = "isolado";
   process.env.CODEX_HOME = isolado;
   return isolado;
+}
+
+function isSymlinkQuebrado(p) {
+  try { return lstatSync(p).isSymbolicLink() && !existsSync(p); } catch { return false; }
+}
+
+// O Codex imprime "session id: <uuid>" no cabecalho do `codex exec` e salva o PNG
+// em generated_images/<session id>/<call>.png e a sessao em rollout-...-<id>.jsonl.
+export function parseCodexSessionId(output) {
+  const m = /session id:\s*([0-9a-f][0-9a-f-]{7,})/i.exec(String(output || ""));
+  return m ? m[1].toLowerCase() : null;
 }
 
 // Identidade REAL da conta ChatGPT logada no Codex (nao o usuario do APP, que e
@@ -44,8 +90,8 @@ export function isolateCodexHome(seed) {
 // auth.json: tokens.id_token e um JWT OIDC com a claim "email" da conta.
 // So DECODIFICAMOS localmente (nao validamos assinatura - nao e checagem de
 // seguranca, e leitura de um arquivo que o proprio Codex escreveu na maquina).
-// isolateCodexHome ja fez CODEX_HOME apontar pro auth.json real via symlink,
-// entao isto funciona tanto isolado quanto nao.
+// isolateCodexHome so isola quando o auth.json e symlink pro real (senao usa o
+// perfil normal), entao isto le sempre o login atual do operador.
 export function readCodexAccountIdentity() {
   try {
     const home = process.env.CODEX_HOME || join(homedir(), ".codex");
@@ -97,7 +143,7 @@ const TOKENS_SANIDADE_MAX = 10_000_000;
 // janela de tempo teria mtime recente mas birthtime antigo, e não deve ser
 // confundida com a sessao desta imagem (bug real ja visto: token_count de uma
 // sessao interativa de dezenas/centenas de milhoes sendo creditado a 1 imagem).
-export function latestSessionUsage(sinceMs) {
+export function latestSessionUsage(sinceMs, sessionId = null) {
   const dir = join(process.env.CODEX_HOME || join(homedir(), ".codex"), "sessions");
   if (!existsSync(dir)) return null;
   let newest = null;
@@ -111,6 +157,9 @@ export function latestSessionUsage(sinceMs) {
         try {
           const st = statSync(p);
           const criada = st.birthtimeMs || st.mtimeMs;
+          // Com o id da sessao, so o arquivo dela - no perfil compartilhado o
+          // operador pode ter uma sessao interativa criada na mesma janela.
+          if (sessionId && !e.name.endsWith(`${sessionId}.jsonl`)) continue;
           if (criada >= sinceMs && (!newest || criada > newest.criada)) newest = { p, criada };
         } catch { /* ignora */ }
       }
@@ -151,43 +200,96 @@ export function latestSessionUsage(sinceMs) {
 // sem shell. O instalador NATIVO cria um `codex.exe`, que o spawn roda direto. Por
 // isso procuramos o codex.exe no PATH (e nos locais comuns de instalacao). Defina
 // CODEX_BIN para apontar manualmente se preferir.
-export function resolveCodexBin() {
-  if (process.env.CODEX_BIN) return process.env.CODEX_BIN;
-  if (process.platform !== "win32") return "codex";
+// INCIDENTE 2026-12-03: no Windows do operador havia DOIS Codex instalados. O
+// robo pegava o primeiro achado (codex-cli 0.154 / 0.146) enquanto o terminal
+// usava o 0.172. O antigo nao conhece o gpt-6.1-terra e o servidor responde
+// HTTP 400 model_not_in_accessible_catalog - 409 tentativas, 0 fotos. Agora
+// juntamos TODOS os candidatos e usamos o de versao mais nova.
+export const CODEX_MIN_VERSION = "0.172.0";
+
+export function parseCodexVersion(text) {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(text || ""));
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+export function compareCodexVersions(a, b) {
+  const x = parseCodexVersion(a), y = parseCodexVersion(b);
+  if (!x && !y) return 0;
+  if (!x) return -1;
+  if (!y) return 1;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+
+export function windowsCodexCandidates(env = process.env, exists = existsSync, readdir = readdirSync) {
+  const achados = [];
+  const add = (p) => { if (p && !achados.includes(p)) achados.push(p); };
   const dirs = [
-    ...((process.env.PATH || "").split(delimiter).filter(Boolean)),
+    ...((env.PATH || "").split(delimiter).filter(Boolean)),
     join(homedir(), ".codex", "bin"),
-    process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "Programs", "codex") : "",
-    process.env.APPDATA ? join(process.env.APPDATA, "npm") : "",
+    env.LOCALAPPDATA ? join(env.LOCALAPPDATA, "Programs", "codex") : "",
+    env.APPDATA ? join(env.APPDATA, "npm") : "",
   ].filter(Boolean);
   for (const d of dirs) {
     const exe = join(d, "codex.exe");
-    try { if (existsSync(exe)) return exe; } catch { /* ignora */ }
+    try { if (exists(exe)) add(exe); } catch { /* ignora */ }
+    const npmEntry = join(d, "node_modules", "@openai", "codex", "bin", "codex.js");
+    try { if (exists(join(d, "codex.cmd")) && exists(npmEntry)) add(npmEntry); } catch { /* ignora */ }
   }
-  // Codex instalado via npm (so cria codex.cmd, sem codex.exe no PATH): o binario
-  // NATIVO fica aninhado em
+  // Binario NATIVO aninhado do pacote npm:
   //   <npm-global>/node_modules/@openai/codex/node_modules/@openai/codex-win32-*/vendor/<arch>/bin/codex.exe
   const npmGlobals = [
-    process.env.APPDATA ? join(process.env.APPDATA, "npm") : "",
-    process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "npm") : "",
+    env.APPDATA ? join(env.APPDATA, "npm") : "",
+    env.LOCALAPPDATA ? join(env.LOCALAPPDATA, "npm") : "",
     join(homedir(), "AppData", "Roaming", "npm"),
   ].filter(Boolean);
   for (const g of npmGlobals) {
     const platDir = join(g, "node_modules", "@openai", "codex", "node_modules", "@openai");
     let pkgs = [];
-    try { pkgs = readdirSync(platDir, { withFileTypes: true }); } catch { continue; }
+    try { pkgs = readdir(platDir, { withFileTypes: true }); } catch { continue; }
     for (const p of pkgs) {
       if (!p.isDirectory() || !p.name.startsWith("codex-win32-")) continue;
       const vendorDir = join(platDir, p.name, "vendor");
       let archs = [];
-      try { archs = readdirSync(vendorDir, { withFileTypes: true }); } catch { continue; }
+      try { archs = readdir(vendorDir, { withFileTypes: true }); } catch { continue; }
       for (const a of archs) {
         const exe = join(vendorDir, a.name, "bin", "codex.exe");
-        try { if (existsSync(exe)) return exe; } catch { /* ignora */ }
+        try { if (exists(exe)) add(exe); } catch { /* ignora */ }
       }
     }
   }
-  return "codex"; // fallback: pode dar ENOENT -> a mensagem orienta a setar CODEX_BIN
+  return achados;
+}
+
+export function codexVersionOf(bin) {
+  try {
+    const inv = codexInvocation(bin, ["--version"]);
+    const r = spawnSync(inv.command, inv.args, { encoding: "utf8", timeout: 8000, windowsHide: true });
+    return parseCodexVersion(r.stdout) ? r.stdout.trim() : null;
+  } catch { return null; }
+}
+
+// Escolhe o candidato de versao mais NOVA (empate: o primeiro, ordem do PATH).
+export function pickNewestCodex(candidatos, versionOf = codexVersionOf) {
+  let melhor = null;
+  const vistos = [];
+  for (const bin of candidatos) {
+    const versao = versionOf(bin);
+    vistos.push({ bin, versao });
+    if (versao && (!melhor || compareCodexVersions(versao, melhor.versao) > 0)) melhor = { bin, versao };
+  }
+  return { melhor, vistos };
+}
+
+let codexBinCache;
+export function resolveCodexBin() {
+  if (process.env.CODEX_BIN) return process.env.CODEX_BIN;
+  if (process.platform !== "win32") return "codex";
+  if (codexBinCache) return codexBinCache;
+  const candidatos = windowsCodexCandidates();
+  const { melhor } = pickNewestCodex(candidatos);
+  codexBinCache = melhor?.bin || candidatos[0] || "codex"; // "codex": pode dar ENOENT -> mensagem orienta CODEX_BIN
+  return codexBinCache;
 }
 
 // Roda o Codex para gerar UMA imagem e devolve o caminho do PNG mais novo + uso.
@@ -200,21 +302,22 @@ export function resolveCodexBin() {
 // disponivel via CODEX_REASONING=high pra quem notar erro de fidelidade (pino/
 // rosca invertidos, produto flutuando) e preferir gastar mais janela por qualidade.
 //
-// Modelo: FIXO em gpt-5.6-terra (CODEX_MODEL troca). Antes o robo herdava o `model`
-// do config.toml do PC (isolateCodexHome faz symlink dele) e, num PC sem essa
-// linha, o Codex 0.154 abre no gpt-6-astra. Em 2026-09-14 as contas suporte@ e
-// vitor@ gastaram ~0,6-0,9% da semana por foto, contra <=0,09% no Sol (mesmo CLI,
-// mesmo plano, mesmos ~50 mil tokens por foto) - suspeita forte do Astra nos PCs
-// dos operadores. Terra em vez de Sol pela cota, mas o modelo NAO so repassa: ele
-// reescreve o prompt (~19k -> ~3k chars) e descreve o produto olhando a referencia,
-// entao a fidelidade depende dele - Sol volta via CODEX_MODEL se a revisao reprovar.
+// Chamadores podem escolher o condutor por conjunto; o padrão geral legado
+// continua Terra. CODEX_MODEL mantém o override explícito do operador.
+export function codexInvocation(bin, args) {
+  return process.platform === "win32" && /\.js$/i.test(bin)
+    ? { command: process.execPath, args: [bin, ...args] }
+    : { command: bin, args };
+}
+
 function prepareCodexImage({
   images,
   prompt,
+  model = process.env.CODEX_MODEL || "gpt-6.1-terra",
   codexBin = resolveCodexBin(),
   codexExtra = [
     "--dangerously-bypass-approvals-and-sandbox",
-    "-c", `model="${process.env.CODEX_MODEL || "gpt-5.6-terra"}"`,
+    "-c", `model="${model}"`,
     "-c", `model_reasoning_effort="${process.env.CODEX_REASONING || "medium"}"`,
     "-c", 'model_reasoning_summary="none"',
   ],
@@ -238,7 +341,8 @@ function prepareCodexImage({
   // com personagem/marca licenciada - Harry Potter, Disney, etc. - sao bloqueados).
   // Ainda imprimimos o output, so que ao final (spawnSync ja bloqueia ate terminar).
   // stderr tambem em PIPE: o erro de SESSAO REVOGADA (token_revoked etc.) sai nele.
-  return { codexBin, args: ["exec", ...codexExtra, "--image", ...absImages], workDir, prompt, startMs, antes };
+  const invocation = codexInvocation(codexBin, ["exec", ...codexExtra, "--image", ...absImages]);
+  return { codexBin: invocation.command, args: invocation.args, entry: codexBin, workDir, prompt, startMs, antes };
 }
 
 export function runCodexImage(options) {
@@ -285,26 +389,57 @@ export async function runCodexImageAsync(options, { signal } = {}) {
   if (signal?.aborted) return { ok: false, cancelled: true, error: "Geração cancelada pelo operador." };
   const job = prepareCodexImage(options);
   const res = await runCodexProcess(job.codexBin, job.args, { input: job.prompt, cwd: job.workDir, signal });
-  if (res.cancelled) return { ok: false, cancelled: true, error: "Geração cancelada pelo operador.", usage: latestSessionUsage(job.startMs) };
+  if (res.cancelled) {
+    const sessionId = parseCodexSessionId(String(res.stdout || "") + "\n" + String(res.stderr || ""));
+    return { ok: false, cancelled: true, error: "Geração cancelada pelo operador.", usage: latestSessionUsage(job.startMs, sessionId) };
+  }
   return collectCodexImage(job, res);
 }
 
-function collectCodexImage({ codexBin, startMs, antes }, res) {
+// Linhas de ERRO da saida do Codex (sem o prompt, que vem no meio da saida),
+// para o robo mandar ao app junto com a falha - o resumo em pt-BR perde o
+// status HTTP, code e subreason que diagnosticam o problema.
+export function codexErrorLines(output, max = 15) {
+  return String(output || "").split(/\r?\n/)
+    .filter((l) => /error|erro|status|http|fail|falh|denied|unauthori|forbidden|refused|exceeded|limit|warning|not found|subreason/i.test(l))
+    .slice(-max).map((l) => l.slice(0, 400)).join("\n");
+}
+
+function collectCodexImage(job, res) {
+  const out = collectCodexImageInner(job, res);
+  if (!out.ok) out.detail = codexErrorLines(String(res.stdout || "") + "\n" + String(res.stderr || "") + (res.error ? "\n" + res.error.message : ""));
+  return out;
+}
+
+function collectCodexImageInner({ codexBin, entry, startMs, antes }, res) {
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
+  const combined = String(res.stdout || "") + "\n" + String(res.stderr || "");
+  const sessionId = parseCodexSessionId(combined);
   if (res.error) {
     const isEnoent = res.error.code === "ENOENT";
     const hint = isEnoent && process.platform === "win32"
       ? ` (nao achei o executavel "${codexBin}" — no Windows aponte CODEX_BIN para o codex.exe nativo, ex.: set CODEX_BIN=C:\\Users\\voce\\.codex\\bin\\codex.exe)`
       : "";
-    return { ok: false, error: res.error.message + hint, usage: latestSessionUsage(startMs) };
+    return { ok: false, error: res.error.message + hint, usage: latestSessionUsage(startMs, sessionId) };
   }
 
   // Mesmo quando o Codex nao entrega PNG, a sessao pode ter consumido cota.
   // O robo registra essa execucao separadamente do upload da imagem.
-  const usage = latestSessionUsage(startMs);
+  const usage = latestSessionUsage(startMs, sessionId);
 
-  const combined = String(res.stdout || "") + "\n" + String(res.stderr || "");
+  if (/"subreason"\s*:\s*"model_not_in_accessible_catalog"/.test(combined)) {
+    const invocation = codexInvocation(entry, ["--version"]);
+    const version = spawnSync(invocation.command, invocation.args, { encoding: "utf8", timeout: 5000 });
+    console.error("Executável do robô:", entry, "Versão:", version.stdout?.trim() || "indisponível", "Perfil do Codex:", codexHomeMode(), process.env.CODEX_HOME || "");
+    const antigo = version.stdout && compareCodexVersions(version.stdout, CODEX_MIN_VERSION) < 0;
+    return {
+      ok: false, modelUnavailable: true, codexOutdated: Boolean(antigo), usage,
+      error: antigo
+        ? `O Codex usado pelo robô está desatualizado (${version.stdout.trim()}) e não conhece este modelo. Atualize com: npm install -g @openai/codex@latest`
+        : "A conta usada pelo robô não tem acesso ao modelo solicitado nesta execução.",
+    };
+  }
   // Sessao do Codex/ChatGPT revogada -> NAO adianta tentar de novo (precisa relogar).
   if (/token_revoked|refresh_token_invalidated|invalidated oauth token|refresh token was revoked|session has ended|log ?out and sign ?in again/i.test(combined)) {
     return { ok: false, authError: true, error: "Sessao do Codex expirou/foi revogada - rode 'codex login' de novo no PC do robo." };
@@ -323,6 +458,13 @@ function collectCodexImage({ codexBin, startMs, antes }, res) {
   found = [...porCaminho.values()];
   // So os PNGs que NASCERAM nesta geracao.
   found = found.filter((f) => !antes.has(f.path));
+  // Com o id da sessao, so vale o PNG da pasta DESTA execucao. No perfil
+  // compartilhado (Windows sem symlink) isso e obrigatorio: a pasta e a mesma
+  // do Codex interativo e de outros robos do PC.
+  if (sessionId) found = found.filter((f) => basename(dirname(f.path)).toLowerCase() === sessionId);
+  else if (codexHomeMode() === "compartilhado") {
+    return { ok: false, error: "Nao achei o 'session id' na saida do Codex - sem ele nao da pra saber qual PNG e desta geracao no perfil compartilhado. Atualize o Codex.", usage };
+  }
   found.sort((a, b) => b.mtimeMs - a.mtimeMs);
   // Mais de um PNG novo = nao da pra saber qual e o desta geracao. NUNCA chutar:
   // chutar e exatamente o que gravou foto de um cliente no produto de outro.

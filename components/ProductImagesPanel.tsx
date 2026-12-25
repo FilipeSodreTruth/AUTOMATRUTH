@@ -13,6 +13,7 @@ import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 import { imageThumb } from "@/lib/image-thumb";
 import { uploadImageFiles } from "@/lib/image-upload-client";
 import { countsAsRequiredPhoto } from "@/lib/image-roles";
+import { imageSlotDefinitions, type ImageSetId } from "@/lib/image-sets";
 
 // Nome de pasta/arquivo seguro a partir do nome do produto da planilha.
 function safeName(value: string) {
@@ -53,14 +54,6 @@ type FotoIdeia = {
   jaExiste: boolean;
 };
 
-// Slots canonicos (mesma ordem do robo / codex-image-lib).
-const SLOTS: { key: string; label: string }[] = [
-  { key: "1-fundo-branco", label: "Fundo branco" },
-  { key: "2-especificacoes", label: "Especificações" },
-  { key: "3-avaliacoes", label: "Avaliações" },
-  { key: "4-ambientada", label: "Ambientada" }
-];
-
 // Slots EXTRAS opcionais (5/6): nascem da categoria do produto (fotos de
 // referencia definidas na gestao de categorias, nao mais upload manual aqui)
 // - nunca contam no "X/4" nem na checagem de completo.
@@ -86,9 +79,10 @@ const STATUS_BADGE: Record<string, { text: string; tone: Tone }> = {
 export function ProductImagesPanel({
   productId, productName, images: initialImages, categories, currentCategoryId,
   manualReferenceMode, manualReferencePhoto1Url, manualReferencePhoto2Url,
-  referenceSlotsEnabled = false, requiredPhotoCount = 4
+  referenceSlotsEnabled = false, requiredPhotoCount = 4, imageSet = "padrao"
 }: {
   productId: string;
+  imageSet?: ImageSetId;
   productName?: string;
   requiredPhotoCount?: number;
   // Slots 5/6 liberados pra ESTE usuario neste projeto (interno + projeto que nao
@@ -103,7 +97,10 @@ export function ProductImagesPanel({
 }) {
   // Duas condicoes independentes: a feature existe no sistema (flag global) E este
   // usuario/projeto tem direito a ela (conta cliente nao tem - ver page.tsx).
-  const mostraSlots56 = CATEGORY_REFERENCE_PHOTOS_ENABLED && referenceSlotsEnabled;
+  const slots = imageSlotDefinitions(imageSet);
+  const requiredCount = slots.length;
+  const targetCount = imageSet === "moveis" ? requiredCount : requiredPhotoCount;
+  const mostraSlots56 = imageSet !== "moveis" && CATEGORY_REFERENCE_PHOTOS_ENABLED && referenceSlotsEnabled;
   const [images, setImages] = useState<ProductImageItem[]>(initialImages);
   // O estado nasce da prop e so era atualizado pelo poll/refresh interno. Quando
   // OUTRO componente muda as imagens do produto (o painel da tabela de medidas
@@ -148,32 +145,39 @@ export function ProductImagesPanel({
   // Durante a correção, mantém a última foto visível para comparar e recuperar.
   const visible = images;
   const bySlot = new Map(visible.map((image) => [image.slot, image]));
-  // Os quatro slots universais continuam sendo gerados como antes; qualquer foto
-  // aprovada, inclusive referencias IA e uploads extra, completa a meta do projeto.
-  const isAiSlot = (slot: string) => SLOTS.some((s) => s.key === slot);
+  // Slots gerados do conjunto efetivo. Referencias de Padrão/Roupa e uploads
+  // extras aprovados continuam completando a meta configurada do projeto.
+  const isAiSlot = (slot: string) => slots.some((s) => s.key === slot);
   const aiVisible = visible.filter((image) => isAiSlot(image.slot));
   const extras = visible.filter((image) => image.slot.startsWith("extra-") && image.publicUrl);
   const generated = aiVisible.length;
-  const approvedRaw = visible.filter((image) => image.status === "approved" && countsAsRequiredPhoto(image.slot, requiredPhotoCount)).length;
-  // Projetos antigos mantem a regra historica de reduzir o alvo ao descartar;
-  // projetos novos ainda precisam chegar a seis com outras fotos aprovadas.
-  const descartadas = visible.filter((image) => image.status === "discarded" && countsAsRequiredPhoto(image.slot, requiredPhotoCount)).length;
-  const necessarias = Math.max(1, requiredPhotoCount - (requiredPhotoCount === 4 ? descartadas : 0));
+  const approvedRaw = visible.filter((image) => image.status === "approved" && countsAsRequiredPhoto(image.slot, targetCount, imageSet)).length;
+  // Móveis e projetos antigos reduzem o alvo ao descartar; as metas maiores
+  // de Padrão/Roupa continuam exigindo outras fotos aprovadas.
+  const descartadas = visible.filter((image) => image.status === "discarded" && countsAsRequiredPhoto(image.slot, targetCount, imageSet)).length;
+  const necessarias = Math.max(1, targetCount - (imageSet === "moveis" || targetCount === 4 ? descartadas : 0));
   const approved = Math.min(approvedRaw, necessarias);
   // "Todas" de verdade: nao so o que esta visivel (aprovada/pendente/descartada) -
   // inclui até a rejeitada, para "baixar todas" nunca deixar foto de fora só por
   // causa do status. As extras (slot extra-*) ja vem aqui, sem filtro a mais.
-  const downloadable = images.filter((image) => image.publicUrl);
+  const downloadable = images.filter((image) => image.publicUrl && (
+    imageSet === "moveis" ? countsAsRequiredPhoto(image.slot, targetCount, imageSet) : !image.slot.includes("-moveis-")
+  ));
   // Referências rejeitadas também estão pendentes de regeração pelo robô.
   const refGenerating = mostraSlots56 && images.some(
     (image) =>
       REFERENCE_SLOTS.some((s) => s.key === image.slot) &&
       (image.status === "queued" || image.status === "generating" || image.status === "rejected")
   );
-  // Completo = 4 imagens da IA prontas E nenhum slot de referencia em geracao -> para de atualizar sozinho.
-  const complete = generated >= 4 && aiVisible.every((image) => ["approved", "pending_review", "discarded"].includes(image.status)) && !refGenerating;
+  // O polling termina com as posições do conjunto prontas e nenhuma referência em geração.
+  const complete = (imageSet === "moveis"
+    ? slots.every(({ key }) => {
+        const image = bySlot.get(key);
+        return image?.status === "discarded" || Boolean(image?.publicUrl && ["pending_review", "approved"].includes(image.status));
+      })
+    : generated >= requiredCount && aiVisible.every((image) => ["approved", "pending_review", "discarded"].includes(image.status))) && !refGenerating;
   // Slots com imagem pronta (tem foto) mas ainda nao aprovada - alvo do botao "Aprovar todas".
-  const approvableSlots = SLOTS.filter((s) => {
+  const approvableSlots = slots.filter((s) => {
     const image = bySlot.get(s.key);
     return Boolean(image?.publicUrl) && image?.status === "pending_review";
   });
@@ -184,7 +188,7 @@ export function ProductImagesPanel({
   // rejeitada - diferente do robo, aqui NAO ha "proxima rodada" automatica: o operador
   // corrige os numeros no painel acima e clica em "Gerar tabela" de novo, porque a arte
   // e desenhada por codigo (mesmos numeros = mesma imagem sempre).
-  const sizeChartRaw = images.find((image) => image.slot === "tabela-medidas") ?? null;
+  const sizeChartRaw = imageSet === "moveis" ? null : images.find((image) => image.slot === "tabela-medidas") ?? null;
   const sizeChartVisible = bySlot.get("tabela-medidas");
 
   const refresh = useCallback(async () => {
@@ -611,9 +615,9 @@ export function ProductImagesPanel({
       </div>
 
       {!complete && (
-        <p className="mb-3 text-xs" style={{ color: "var(--info)" }}>Atualizando sozinho a cada 30s ate as 4 ficarem prontas... (ou clique em Atualizar)</p>
+        <p className="mb-3 text-xs" style={{ color: "var(--info)" }}>Atualizando sozinho a cada 30s ate as {requiredCount} ficarem prontas... (ou clique em Atualizar)</p>
       )}
-      {requiredPhotoCount > 4 && (
+      {imageSet !== "moveis" && requiredPhotoCount > 4 && (
         <p className="mb-3 text-xs" style={{ color: "var(--muted)" }}>
           Este projeto exige {requiredPhotoCount} fotos aprovadas. As 4 imagens base são geradas pela IA; referências e fotos extras aprovadas também completam a meta.
         </p>
@@ -622,8 +626,8 @@ export function ProductImagesPanel({
         <p className="mb-3 text-sm" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>
       )}
 
-      <div data-lightbox-group className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {SLOTS.map((slotDef) => {
+      <div data-lightbox-group className={`grid grid-cols-2 gap-4 ${imageSet === "moveis" ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
+        {slots.map((slotDef) => {
           const image = bySlot.get(slotDef.key);
           const badge = image ? STATUS_BADGE[image.status] ?? STATUS_BADGE.pending_review : null;
           const busy = busySlot === slotDef.key;
@@ -721,7 +725,7 @@ export function ProductImagesPanel({
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <h3 className="mr-auto text-sm font-semibold" style={{ color: "var(--ink)" }}>
-            Minhas fotos extras <span className="font-normal" style={{ color: "var(--muted)" }}>{requiredPhotoCount > 4 ? `— ajudam a completar as ${requiredPhotoCount} exigidas junto às 4 da IA` : "— entram no anúncio junto das 4 da IA"}</span>
+            Minhas fotos extras <span className="font-normal" style={{ color: "var(--muted)" }}>{imageSet === "moveis" ? `— entram no anúncio junto das ${requiredCount} da IA` : requiredPhotoCount > 4 ? `— ajudam a completar as ${requiredPhotoCount} exigidas junto às 4 da IA` : "— entram no anúncio junto das 4 da IA"}</span>
           </h3>
         </div>
 
@@ -749,7 +753,7 @@ export function ProductImagesPanel({
             ))}
           </div>
         ) : (
-          <p className="text-xs" style={{ color: "var(--muted)" }}>Nenhuma foto própria adicionada — some fotos suas às 4 da IA abaixo.</p>
+          <p className="text-xs" style={{ color: "var(--muted)" }}>Nenhuma foto própria adicionada — some fotos suas às {requiredCount} da IA abaixo.</p>
         )}
 
         {/* Mesmo formato de envio das fotos de referencia (OwnImagesPanel):
@@ -1136,7 +1140,7 @@ export function ProductImagesPanel({
       <p className="mt-4 text-xs" style={{ color: "var(--muted)" }}>
         As imagens são geradas pelo robô (Codex) na sua máquina. Slots <strong>pendentes</strong> ou{" "}
         <strong>rejeitados</strong> entram automaticamente na próxima rodada do robô.
-        {generated === 0 && " Rode o robô de imagens para gerar as 4."}
+        {generated === 0 && ` Rode o robô de imagens para gerar as ${requiredCount}.`}
       </p>
       <ConfirmDialog
         open={removingSlot !== null}

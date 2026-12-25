@@ -33,9 +33,13 @@
 
 import { buildImageEditContext, imageCorrectionText, buildImageGenerationContext } from "./image-edit-context.mjs";
 import { writeFileSync, readFileSync, mkdtempSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, runCodexImage, runCodexImageAsync, readCodexAccountIdentity } from "./codex-image-lib.mjs";
+import { release, tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, codexHomeMode, runCodexImage, runCodexImageAsync, readCodexAccountIdentity, resolveCodexBin, codexInvocation, compareCodexVersions, CODEX_MIN_VERSION } from "./codex-image-lib.mjs";
+
+import { robotImageJobs, furnitureReferenceUrls, productReferenceLimit, furnitureStyleReferenceUrl, codexModelFor, furnitureToolReferenceInstructions } from "./furniture-image-runtime.mjs";
 
 function parseArgs(argv) {
   const out = {};
@@ -70,8 +74,25 @@ if (!baseUrl || !token) {
 // CODEX_HOME so deste robo, derivado do token (que e por projeto): sem isso dois
 // robos no mesmo PC dividem ~/.codex/generated_images e um leva o PNG do outro -
 // incidente 2026-08-31, 11 pares de produtos de clientes diferentes trocados.
+// Sem symlink (Windows comum) o robo usa o perfil normal e separa o PNG pelo
+// session id - ver isolateCodexHome.
+let codexVersionCache; // usado por codexVersion() (definida mais abaixo)
 const codexHome = isolateCodexHome(token);
-console.log(`Pasta do Codex deste robo: ${codexHome}`);
+console.log(`Pasta do Codex deste robo: ${codexHome} (${codexHomeMode() === "isolado" ? "isolada, login ligado ao do Codex" : "mesma do Codex interativo"})`);
+console.log(`Conta do Codex usada pelo robo: ${readCodexAccountIdentity()?.email || "indisponivel"}`);
+// Versao do Codex que o robo vai usar (o mais novo instalado no PC). Antigo
+// demais nao conhece o modelo do robo e falha com HTTP 400 (2026-12-03).
+{
+  const v = codexVersion();
+  console.log(`Codex usado pelo robo: ${resolveCodexBin()} (${v || "versao desconhecida"})`);
+  if (v && compareCodexVersions(v, CODEX_MIN_VERSION) < 0) {
+    console.error("\n========================================================");
+    console.error(`ATENCAO: este Codex (${v}) e antigo. O robo precisa do ${CODEX_MIN_VERSION} ou mais novo.`);
+    console.error("Feche o robo, rode no Prompt de Comando:  npm install -g @openai/codex@latest");
+    console.error("e abra o robo de novo.");
+    console.error("========================================================\n");
+  }
+}
 
 if (localDir) {
   mkdirSync(localDir, { recursive: true });
@@ -218,6 +239,43 @@ async function reportBlocked(productId, reason, slot, generationId) {
   } catch { return false; }
 }
 
+// Manda ao app o MOTIVO de cada falha (antes so aparecia no terminal do
+// operador). Sem login, token ou prompt: o servidor ainda limpa o texto.
+// Aparece em /usage?tab=erros. Nunca derruba o robo se o envio falhar.
+function codexVersion() {
+  if (codexVersionCache !== undefined) return codexVersionCache;
+  try {
+    const inv = codexInvocation(resolveCodexBin(), ["--version"]);
+    codexVersionCache = spawnSync(inv.command, inv.args, { encoding: "utf8", timeout: 5000 }).stdout?.trim() || null;
+  } catch { codexVersionCache = null; }
+  return codexVersionCache;
+}
+const robotVersion = (() => {
+  // O abridor grava os arquivos direto em .atualizacoes/<hash>/.
+  const aqui = dirname(fileURLToPath(import.meta.url));
+  const pasta = [basename(aqui), basename(dirname(aqui))].find((n) => /^[a-f0-9]{64}$/.test(n));
+  return pasta ? pasta.slice(0, 12) : "local";
+})();
+async function reportRobotError({ fase, productId = null, slot = null, error, detail = "", model = process.env.CODEX_MODEL || null }) {
+  try {
+    await fetch(`${baseUrl}/api/images/robot-error?${q}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(10_000),
+      body: JSON.stringify({
+        fase, productId, slot,
+        error: [error, detail].filter(Boolean).join("\n"),
+        model,
+        codexVersion: codexVersion(),
+        platform: `${process.platform} ${release()} node ${process.versions.node}`,
+        profileMode: codexHomeMode(),
+        robotVersion,
+        codexAccountEmail: readCodexAccountIdentity()?.email || null,
+      }),
+    });
+  } catch { /* sem rede: o terminal ja mostrou o erro */ }
+}
+
 // Registra a cota/tokens logo depois de cada execucao do Codex, sem depender do
 // upload: a imagem pode ser salva localmente ou a tentativa pode falhar.
 async function reportCodexUsage(productId, slot, gen) {
@@ -248,13 +306,13 @@ async function processProduct(product, imageSet) {
   // Conjunto do projeto: vem de /api/images/pending (Task 2). Desconhecido/ausente
   // cai no padrao dentro do proprio imageSetFor - sem buscar no banco aqui.
   const conjunto = imageSetFor(imageSet);
+  const codexModel = codexModelFor(process.env.CODEX_MODEL);
+  console.log(`  Modelo Codex: ${codexModel}`);
   console.log(`\n[${stamp()}] Produto: ${product.title} (${product.id})`);
 
-  // Quem usa TODAS as fotos pra entender o produto e o DIRETOR DE ARTE (server-side,
-  // Gemini barato). Pro Codex mandamos so capa + ate 2 angulos: passar todas as
-  // fotos a CADA uma das 4 geracoes multiplicaria o token de entrada do Codex sem
-  // ganho de fidelidade (a capa ja e a referencia principal). Ajuste com CODEX_REFS.
-  const codexRefLimit = Math.max(1, Number(process.env.CODEX_REFS || 3));
+  // Móveis leva até seis fotos reais selecionadas; conjuntos antigos mantêm três.
+  // CODEX_REFS permite reduzir a seleção, sem cortar referências de uma correção.
+  const codexRefLimit = productReferenceLimit(imageSet, process.env.CODEX_REFS);
   const allUrls = Array.isArray(product.refImageUrls) && product.refImageUrls.length
     ? product.refImageUrls
     : [product.refImageUrl].filter(Boolean);
@@ -303,7 +361,8 @@ async function processProduct(product, imageSet) {
     ...Object.keys(styleRefs).map((key) => ({ key, label: REF_LABELS[key] || key, usaBrief: true })),
     ...ideaSlots.map((key) => ({ key, label: REF_LABELS[key] || key, usaBrief: true })),
   ];
-  let wanted = catalogo.filter((i) => wantedKeys.includes(i.key) && (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
+  let wanted = robotImageJobs(catalogo, wantedKeys, imageSet)
+    .filter((i) => (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
   if (localDir) {
     // Ja existe na pasta local -> nao gera de novo (o app nao sabe que ja fizemos,
     // entao a checagem de "ja pronto" e por arquivo, nao pelo /pending).
@@ -319,7 +378,9 @@ async function processProduct(product, imageSet) {
 
   // Direcao de arte do conjunto (uma vez por produto; cacheada no app). So agora,
   // quando ja sabemos que ha slot a gerar.
-  const { artDirection, refsPorSlot } = await fetchArtDirection(product.id);
+  const { artDirection, refsPorSlot } = imageSet === "moveis"
+    ? { artDirection: null, refsPorSlot: {} }
+    : await fetchArtDirection(product.id);
 
   // Quantas fotos cada slot recebe. O 4-ambientada leva UMA so: a que o diretor
   // mapeou pro angulo dele. Mandar as 3 primeiras misturava angulos e nem sempre
@@ -328,7 +389,11 @@ async function processProduct(product, imageSet) {
   // 1-fundo-branco continua com ate CODEX_REFS: e a imagem que precisa ser mais
   // fiel em cor/textura, e ali ver o produto de varios lados ajuda.
   const REFS_POR_SLOT = { "4-ambientada": 1 };
-  async function refsParaSlot(slotKey) {
+  async function refsParaSlot(slotKey, hoverBaseUrl) {
+    if (imageSet === "moveis") {
+      const urls = furnitureReferenceUrls(slotKey, hoverBaseUrl);
+      if (urls !== null) return baixarLista(urls);
+    }
     const lista = refsPorSlot?.[slotKey];
     if (!Array.isArray(lista) || !lista.length) return refsPadrao; // sem brief: modo antigo
     const r = await baixarLista(lista.slice(0, REFS_POR_SLOT[slotKey] || codexRefLimit));
@@ -355,29 +420,53 @@ async function processProduct(product, imageSet) {
       }
     } catch (e) {
       console.error(`  - ${img.label} [${img.key}] claim falhou: ${e.message} - pulando.`);
+      await reportRobotError({ fase: "claim", model: codexModel, productId: product.id, slot: img.key, error: `claim falhou: ${e.message}` });
       continue;
     }
 
     const correction = imageCorrectionText(claimJson.editImage || {});
     console.log(`  - ${img.label} [${img.key}] gerando...${correction ? ` (correcao: ${correction.slice(0, 60)})` : ""}`);
-    const edit = buildImageEditContext({ image: claimJson.editImage || {}, referenceUrls: allUrls });
-    const generationContext = buildImageGenerationContext({ image: claimJson.editImage || {}, referenceUrls: allUrls });
+    const isFurnitureHover = imageSet === "moveis" && img.key === "2-moveis-ambientada";
+    // O hover sempre nasce da capa fixada no claim. Reusar uma ambientada
+    // rejeitada ou referências do fornecedor mudaria a câmera do par.
+    const hoverCorrections = isFurnitureHover ? buildImageGenerationContext({ image: claimJson.editImage || {} }) : null;
+    const edit = isFurnitureHover ? null : buildImageEditContext({ image: claimJson.editImage || {}, referenceUrls: allUrls });
+    const generationContext = isFurnitureHover ? null : buildImageGenerationContext({ image: claimJson.editImage || {}, referenceUrls: allUrls });
     const requiredReferences = edit?.referenceUrls || (generationContext?.referenceUrls.length ? generationContext.referenceUrls : null);
-    let refsDoSlot = requiredReferences ? await baixarLista(requiredReferences) : await refsParaSlot(img.key);
-    if (requiredReferences && refsDoSlot.urls.length !== requiredReferences.length) {
+    let refsDoSlot = requiredReferences ? await baixarLista(requiredReferences) : await refsParaSlot(img.key, claimJson.refImageUrl);
+    if (!refsDoSlot.paths.length || (requiredReferences && refsDoSlot.urls.length !== requiredReferences.length)) {
       console.error("    ✗ Falha ao baixar uma referência obrigatória da edição; pedido preservado para nova tentativa.");
+      await reportRobotError({ fase: "geracao", model: codexModel, productId: product.id, slot: img.key, error: "    ✗ Falha ao baixar uma referência obrigatória da edição; pedido preservado para nova tentativa.".trim() });
       await releaseSlot(product.id, img.key, claimJson.generationId);
       failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
       fail++;
       continue;
     }
 
-    // Slot 5/6: o Codex recebe SO as fotos do produto. A composicao da referencia
-    // chega como TEXTO (fetchStyleBrief) - a foto de estilo nunca e anexada, e e
-    // isso que garante que a marca dela nao tem como ser copiada.
+    // A guia fica separada das referências do produto, inclusive na auditoria.
+    // Servidores antigos não enviam esse campo; uma guia anunciada que falhar
+    // no download preserva o pedido para nova tentativa, sem gerar às cegas.
+    const styleReferenceUrl = imageSet === "moveis"
+      ? furnitureStyleReferenceUrl(img.key, product.furnitureStyleReferences)
+      : null;
+    const styleReferences = styleReferenceUrl ? await baixarLista([styleReferenceUrl]) : { paths: [], urls: [] };
+    if (styleReferenceUrl && !styleReferences.paths.length) {
+      console.error("    ✗ Falha ao baixar a guia visual de estilo; pedido preservado para nova tentativa.");
+      await reportRobotError({ fase: "geracao", model: codexModel, productId: product.id, slot: img.key, error: "    ✗ Falha ao baixar a guia visual de estilo; pedido preservado para nova tentativa.".trim() });
+      await releaseSlot(product.id, img.key, claimJson.generationId);
+      failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
+      fail++;
+      continue;
+    }
+
+    // Extras legados 5/6 recebem o estilo como TEXTO (fetchStyleBrief).
+    // Guias gráficas de Móveis seguem o contrato separado acima.
     let prompt;
     if (edit) {
       prompt = edit.prompt;
+      if (styleReferences.paths.length) {
+        prompt += `\n\nImagem ${refsDoSlot.paths.length + 1} (última imagem anexada): GUIA VISUAL DE ESTILO, exclusivamente para paleta, hierarquia e composição nos pontos que a correção autoriza mudar. Preserve as instruções de edição da primeira imagem. A guia não é referência de geometria nem fonte de fatos; não copiar seu produto, componentes, nomes, medidas, marcas, logotipos, textos, estrelas ou avaliações.`;
+      }
     } else if (img.usaBrief) {
       const brief = await fetchStyleBrief(product.id, img.key);
       if (!brief) {
@@ -412,13 +501,15 @@ async function processProduct(product, imageSet) {
         ? buildIdeaPhotoPrompt({ ideia: brief.styleBrief, fotoBaseNaPrimeira: Boolean(brief.fotoBaseUrl), ...comum })
         : buildReferenceStylePrompt({ styleBrief: brief.styleBrief, ...comum });
     } else {
-      prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction, imageSet, plainPrint: Boolean(product.plainPrint), sensitiveLevel: Number(product.sensitiveLevel) || 0 });
+      prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, styleReferenceCount: styleReferences.paths.length, artDirection, correction, imageSet, plainPrint: Boolean(product.plainPrint), sensitiveLevel: Number(product.sensitiveLevel) || 0 });
     }
     if (!edit && generationContext) prompt = `${generationContext.prompt}\n\n${prompt}`;
+    if (imageSet === "moveis") prompt += "\n\n" + furnitureToolReferenceInstructions({ editing: Boolean(edit), styleReferenceCount: styleReferences.paths.length });
+    const attachments = [...refsDoSlot.paths, ...styleReferences.paths];
     const genStart = Date.now();
     const gen = img.usaBrief
-      ? await generateCancellableReference(product.id, img.key, claimToken, { images: refsDoSlot.paths, prompt })
-      : runCodexImage({ images: refsDoSlot.paths, prompt });
+      ? await generateCancellableReference(product.id, img.key, claimToken, { images: attachments, prompt, model: codexModel })
+      : runCodexImage({ images: attachments, prompt, model: codexModel });
     const genSec = Math.round((Date.now() - genStart) / 1000);
     await reportCodexUsage(product.id, img.key, gen);
     if (gen.cancelled) {
@@ -426,10 +517,15 @@ async function processProduct(product, imageSet) {
       continue;
     }
     if (!gen.ok) {
+      await reportRobotError({ fase: "geracao", model: codexModel, productId: product.id, slot: img.key, error: gen.error, detail: gen.detail });
       if (!gen.blocked) await releaseSlot(product.id, img.key, claimJson.generationId);
       fail++;
       // SESSAO DO CODEX REVOGADA/EXPIRADA: nao adianta tentar mais NADA (ficaria so
       // gastando e falhando). Para o robo na hora com instrucao clara de relogin.
+      if (gen.modelUnavailable) {
+        console.error(gen.error, "Modelo:", codexModel, "Conta:", readCodexAccountIdentity()?.email || "indisponível", "Perfil:", codexHome, codexHomeMode());
+        process.exit(3);
+      }
       if (gen.authError) {
         console.error(`\n🔑 ${gen.error}`);
         console.error(`   No PC do robo:  codex logout && codex login   (depois reabra o robo com o mesmo comando --watch).`);
@@ -484,9 +580,9 @@ async function processProduct(product, imageSet) {
           label: img.label,
           // A foto que ESTE slot realmente usou, nao a capa: gravar sempre a foto 1
           // fazia a auditoria dizer "usei a capa" em slot que recebeu outra foto.
-          refImageUrl: refsDoSlot.urls.find(url => allUrls.includes(url)) || product.refImageUrl,
+          refImageUrl: isFurnitureHover ? refsDoSlot.urls[0] : refsDoSlot.urls.find(url => allUrls.includes(url)) || product.refImageUrl,
           referenceUrls: refsDoSlot.urls,
-          appliedCorrections: edit?.corrections || generationContext?.corrections,
+          appliedCorrections: hoverCorrections?.corrections || edit?.corrections || generationContext?.corrections,
           generationId: claimJson.generationId,
           imageBase64,
           promptUsed: prompt,
@@ -504,12 +600,14 @@ async function processProduct(product, imageSet) {
         console.log(`    - geração cancelada ou substituída pelo operador: resultado ignorado.`);
       } else {
         console.error(`    ✗ upload falhou (${upRes.status}): ${upJson.error || "resposta invalida"}`);
+        await reportRobotError({ fase: "upload", model: codexModel, productId: product.id, slot: img.key, error: `upload falhou (HTTP ${upRes.status}): ${upJson.error || "resposta invalida"}` });
         failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
         await releaseSlot(product.id, img.key, claimJson.generationId);
         fail++;
       }
     } catch (e) {
       console.error(`    ✗ upload erro: ${e.message}`);
+      await reportRobotError({ fase: "upload", model: codexModel, productId: product.id, slot: img.key, error: `upload erro: ${e.message}` });
       await releaseSlot(product.id, img.key, claimJson.generationId);
       fail++;
     }
@@ -538,6 +636,9 @@ async function runCycle() {
   }
 
   if (!products.length) return 0;
+  if (pend.imageSet === "moveis" && readCodexAccountIdentity()?.email !== "contas.truthcommerce@gmail.com") {
+    throw new Error("Móveis requer a conta Codex contas.truthcommerce@gmail.com. Faça login na conta autorizada e abra o robô novamente.");
+  }
   console.log(`[${stamp()}] ${pend.count} produto(s) pendente(s); processando ${products.length}.`);
   let okTotal = 0;
   let failTotal = 0;

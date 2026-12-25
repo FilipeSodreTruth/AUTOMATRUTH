@@ -1,4 +1,4 @@
-import { MAX_IMAGE_UPLOAD_BYTES } from './image-upload-limits';
+import { MAX_IMAGE_REQUEST_BYTES } from './image-upload-limits';
 
 type UploadResult = { ok: boolean; images?: string[]; error?: string };
 type Transport = (url: string, init: RequestInit) => Promise<Response>;
@@ -11,7 +11,7 @@ export async function uploadImageFiles(
   transport: Transport = fetch,
 ) {
   for (const file of files) {
-    if (file.size > MAX_IMAGE_UPLOAD_BYTES) throw new Error(`A imagem "${file.name}" ultrapassa 20 MB. Reduza o arquivo e tente novamente.`);
+    if (file.size >= MAX_IMAGE_REQUEST_BYTES) throw new Error(`A imagem "${file.name}" não cabe no limite de 50 MB por envio. Reduza o arquivo e tente novamente.`);
     if (!file.size) throw new Error(`A imagem "${file.name}" está vazia.`);
   }
   let completed = 0;

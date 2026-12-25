@@ -86,6 +86,10 @@ export function RobotImagesPanel({ isAdmin, lastPhotoAt, generatingCount }: { is
             : "O robô ainda não gerou nenhuma foto neste projeto."}
       </p>
 
+      <aside className="mb-4 rounded-card border-2 p-4" style={{ borderColor: "var(--info)" }}>
+        <h3 className="text-xl font-bold">O robô atualiza sempre que você abre</h3>
+        <p>Baixe e extraia esta versão uma vez por projeto. Nas próximas atualizações, basta fechar e abrir o robô pelo mesmo atalho. Não precisa baixar outro ZIP.</p>
+      </aside>
       <Button onClick={downloadRobot} disabled={downloading}>
         <Download size={16} /> {downloading ? "Gerando..." : "Baixar robô de fotos (este projeto)"}
       </Button>

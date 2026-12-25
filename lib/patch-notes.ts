@@ -8,6 +8,26 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-12-25",
+    title: "Envio de várias fotos em sequência",
+    description: "Fotos próprias, referências e extras agora são enviadas uma por vez. Se o envio parar, a tela mostra qual arquivo falhou e quantas fotos já foram salvas."
+  },
+  {
+    date: "2026-12-24",
+    title: "Revisão do cadastro com apontamentos",
+    description: "O gestor agora revisa os anúncios no formato da vitrine e aponta o que corrigir em cada título, descrição ou foto. Os pedidos aparecem no topo do produto, e o cliente aprova pela própria vitrine depois da aprovação interna."
+  },
+  {
+    date: "2026-12-02",
+    title: "Erros do robô de fotos aparecem no app",
+    description: "Quando o robô de fotos falha no PC de um operador, o motivo agora chega ao app, na aba Erros do robô em Uso e gasto. Mostra projeto, produto, sistema (Windows/Mac), versão do Codex e a mensagem do erro, sem depender de print do terminal."
+  },
+  {
+    date: "2026-11-05",
+    title: "Planilha com seleção de blocos e famílias agrupadas",
+    description: "A aba Planilha agora tem uma grade escura única com todas as colunas. Selecione blocos, linhas ou colunas, copie e cole do Excel/Sheets e use Salvar alterações para gravar as edições. Famílias permanecem agrupadas antes dos produtos simples."
+  },
+  {
     date: "2026-10-21",
     title: "Fotos das variações na exportação Olist",
     description:

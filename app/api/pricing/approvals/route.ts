@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import {
+  centsToMoney,
   deriveMarketplaceApprovalSnapshot,
   MarketplaceApprovalError,
   MAX_MARKETPLACE_PRICE_CENTS,
@@ -139,8 +140,8 @@ async function readApprovalMarketplace(
   return marketplace;
 }
 
-function persistApproval(
-  database: Pick<Prisma.TransactionClient, "marketplacePriceApproval">,
+async function persistApproval(
+  database: Pick<Prisma.TransactionClient, "marketplacePriceApproval" | "productReview">,
   snapshot: MarketplaceApprovalSnapshot,
   approvedById: string
 ) {
@@ -167,7 +168,7 @@ function persistApproval(
     approvedAt: now,
     invalidatedAt: null
   };
-  return database.marketplacePriceApproval.upsert({
+  const approval = await database.marketplacePriceApproval.upsert({
     where: {
       projectId_productReviewId_marketplace: {
         projectId: snapshot.projectId,
@@ -183,6 +184,11 @@ function persistApproval(
     },
     update: data
   });
+  await database.productReview.update({
+    where: { id: snapshot.productReviewId },
+    data: { price: centsToMoney(snapshot.approvedPriceCents) }
+  });
+  return approval;
 }
 
 function isSerializableConflict(

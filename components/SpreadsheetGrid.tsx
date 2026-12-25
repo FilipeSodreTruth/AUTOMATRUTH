@@ -66,6 +66,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, sho
   const columns = showParentSku ? [...REQUIRED_SPREADSHEET_COLUMNS.slice(0,2), SHEET_PARENT_SKU_COLUMN, ...REQUIRED_SPREADSHEET_COLUMNS.slice(2)] : REQUIRED_SPREADSHEET_COLUMNS;
   const [showText, setShowText] = useState(false);
   const [showVariation, setShowVariation] = useState(false);
+  const [variationKey, setVariationKey] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [savedMapping, setSavedMapping] = useState<ColumnMapping | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -383,17 +384,20 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, sho
         </div>
       )}
 
-      {showVariation && (
+      {/* Sempre montado (so escondido): fechar no X preserva o rascunho; so zera apos adicionar a grade. */}
+      <div hidden={!showVariation}>
         <VariationBuilder
+          key={variationKey}
           onClose={() => setShowVariation(false)}
           onAppendRows={(newRows) => {
             const base = rows.filter((row) => !isRowEmpty(row));
             grid.changeRows([...base, ...newRows]);
             setShowVariation(false);
+            setVariationKey((k) => k + 1);
             setNotice(`Adicionado: 1 pai + ${newRows.length - 1} variacao(oes) na grade.`);
           }}
         />
-      )}
+      </div>
     </div>
   );
 }

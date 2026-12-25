@@ -53,9 +53,9 @@ describe("POST /api/products/[id]/ai-reference-images", () => {
     expect(vi.mocked(normalizeForUpload).mock.calls[0][0].byteLength).toBe(11 * 1024 * 1024);
     expect(productUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ aiReferenceSource: 'own' }) }));
   });
-  it('recusa foto acima de 20 MiB com 413 sem hospedar ou alterar referências', async () => {
+  it('recusa foto acima de 50 MiB com 413 sem hospedar ou alterar referências', async () => {
     const form = new FormData();
-    form.append('files', new File([new Uint8Array(21 * 1024 * 1024)], 'foto.jpg', { type: 'image/jpeg' }));
+    form.append('files', new File([new Uint8Array(51 * 1024 * 1024)], 'foto.jpg', { type: 'image/jpeg' }));
     const res = await POST(new Request('http://localhost/api', { method: 'POST', body: form }), params);
     expect(res.status).toBe(413);
     expect(uploadImage).not.toHaveBeenCalled();

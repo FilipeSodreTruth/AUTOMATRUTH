@@ -6,12 +6,12 @@ vi.mock("@/lib/prisma", () => ({ prisma: { productReview: { findMany } } }));
 vi.mock("@/lib/session", () => ({ getSessionUser: async () => ({ id: "u", role: "operador" }), isAdmin: () => false, isCliente: () => false }));
 vi.mock("@/lib/project-context", () => ({ getCurrentProject: async () => ({ id: "project" }) }));
 import ProductsPage from "@/app/products/(lista)/page";
-import { ProductSheetEditor } from "@/components/ProductSheetEditor";
+import { ProductCatalogSpreadsheet } from "@/components/ProductCatalogSpreadsheet";
 
 function sheetProps(node: ReactNode): { products: Array<Record<string, unknown>> } | undefined {
   for (const child of Children.toArray(node)) {
     if (!isValidElement<{ children?: ReactNode; products: Array<Record<string, unknown>> }>(child)) continue;
-    if (child.type === ProductSheetEditor) return child.props;
+    if (child.type === ProductCatalogSpreadsheet) return child.props;
     const nested = sheetProps(child.props.children);
     if (nested) return nested;
   }
@@ -42,11 +42,11 @@ describe("consulta da planilha", () => {
     findMany.mockResolvedValue([{
       id: "p", originalName: "Original", status: "pending", sku: "SKU", relationType: "variation", parentSku: "PAI",
       price: 99.9, cost: 40, aiGenerations: [{ titleSeo: "Título SEO" }],
-      rawSpreadsheetData: JSON.stringify({ PesoLiquido: "1", Altura: "10" })
+      rawSpreadsheetData: JSON.stringify({ PesoLiquido: "1", Altura: "10", BlingVariationAttributes: "Cor:Azul;Tamanho:P" })
     }]);
     const page = await ProductsPage({ searchParams: Promise.resolve({ view: "sheet" }) });
     expect(sheetProps(page)?.products).toEqual([expect.objectContaining({
-      id: "p", title: "Título SEO", relationType: "variation", parentSku: "PAI",
+      id: "p", title: "Título SEO", originalName: "Original", blingAttributes: "Cor:Azul;Tamanho:P", relationType: "variation", parentSku: "PAI",
       pesoLiquido: "1", altura: "10", price: "99,9", cost: "40"
     })]);
   });

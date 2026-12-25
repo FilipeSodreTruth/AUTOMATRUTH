@@ -8,6 +8,8 @@ import {
   SHEET_ID_COLUMN,
   SHEET_PARENT_SKU_COLUMN
 } from "@/lib/spreadsheet";
+import { SHEET_BLING_ATTRIBUTES_COLUMN } from "@/lib/spreadsheet";
+import { readBlingAttributes } from "@/lib/bling-variation-attributes";
 import { fromJsonString } from "@/lib/json";
 
 export type ExportProductRow = {
@@ -62,7 +64,8 @@ export function productToCsvRow(p: ExportProductRow): Record<string, string> {
     LinkAnuncio: firstNonEmpty(s.LinkAnuncio, s["Link do Anuncio"]),
     [SHEET_ID_COLUMN]: p.rowId,
     [SHEET_BLING_ID_COLUMN]: firstNonEmpty(p.blingProductId),
-    [SHEET_PARENT_SKU_COLUMN]: p.parentSku ?? ""
+    [SHEET_PARENT_SKU_COLUMN]: p.parentSku ?? "",
+    [SHEET_BLING_ATTRIBUTES_COLUMN]: readBlingAttributes(p.rawSpreadsheetData)
   };
 }
 
@@ -72,7 +75,7 @@ function csvCell(v: string): string {
 }
 
 export function productsToCsv(products: ExportProductRow[]): string {
-  const cols = [...REQUIRED_SPREADSHEET_COLUMNS.slice(0, 2), SHEET_PARENT_SKU_COLUMN, ...REQUIRED_SPREADSHEET_COLUMNS.slice(2), SHEET_ID_COLUMN, SHEET_BLING_ID_COLUMN];
+  const cols = [...REQUIRED_SPREADSHEET_COLUMNS.slice(0, 2), SHEET_PARENT_SKU_COLUMN, ...REQUIRED_SPREADSHEET_COLUMNS.slice(2), SHEET_ID_COLUMN, SHEET_BLING_ID_COLUMN, SHEET_BLING_ATTRIBUTES_COLUMN];
   const header = cols.map(csvCell).join(";");
   const lines = products.map((p) => {
     const row = productToCsvRow(p);

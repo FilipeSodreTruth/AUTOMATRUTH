@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { ProductImage } from '@prisma/client';
+import type { Prisma, ProductImage } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 const STALE_MS = 10 * 60 * 1000;
 type Claim = { claimed: true; generationId: string; image: ProductImage & { correctionRequested: boolean } } | { claimed: false; reason: string };
 
-export async function claimSlotDirect(productId: string, slot: string, staleMs = STALE_MS, supportsImageEdits = true): Promise<Claim> {
-  const existing = await prisma.productImage.findUnique({ where: { productReviewId_slot: { productReviewId: productId, slot } } });
+export async function claimSlotDirect(productId: string, slot: string, staleMs = STALE_MS, supportsImageEdits = true, db: Prisma.TransactionClient = prisma): Promise<Claim> {
+  const existing = await db.productImage.findUnique({ where: { productReviewId_slot: { productReviewId: productId, slot } } });
   const nonce = randomUUID();
   if (existing) {
     if (!['queued','rejected','generating'].includes(existing.status)) return { claimed: false, reason: 'ja gerada ou descartada' };
@@ -17,7 +17,7 @@ export async function claimSlotDirect(productId: string, slot: string, staleMs =
       (existing.generationId?.startsWith('edit:') || (!existing.generationId?.startsWith('generate:') && Boolean(existing.publicUrl || existing.rejectionReason))));
     const generationId = `${correctionRequested ? 'edit' : 'generate'}:${nonce}`;
     const updatedAt = new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1));
-    const result = await prisma.productImage.updateMany({
+    const result = await db.productImage.updateMany({
       where: { id: existing.id, status: existing.status, updatedAt: existing.updatedAt, generationId: existing.generationId },
       data: { status: 'generating', generationId, updatedAt },
     });
@@ -26,7 +26,7 @@ export async function claimSlotDirect(productId: string, slot: string, staleMs =
   }
   try {
     const generationId = `generate:${nonce}`;
-    const image = await prisma.productImage.create({ data: { productReviewId: productId, slot, status: 'generating', generationId } });
+    const image = await db.productImage.create({ data: { productReviewId: productId, slot, status: 'generating', generationId } });
     return { claimed: true, generationId, image: { ...image, correctionRequested: false } };
   } catch (error: unknown) {
     if ((error as {code?:string})?.code === 'P2002') return { claimed: false, reason: 'reivindicado por outro' };

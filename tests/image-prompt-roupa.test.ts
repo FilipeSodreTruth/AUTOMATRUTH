@@ -47,7 +47,7 @@ describe("imageSetFor", () => {
   });
 
   it("conjunto desconhecido cai no padrao", () => {
-    expect(imageSetFor("moveis")).toBe(IMAGE_SET);
+    expect(imageSetFor("desconhecido")).toBe(IMAGE_SET);
   });
 });
 

@@ -10,6 +10,7 @@ const {
   approvalUpsert,
   configFindUnique,
   productFindMany,
+  productUpdate,
   transaction,
   resultFindUnique,
   scenarioFindUnique
@@ -20,6 +21,7 @@ const {
   approvalUpsert: vi.fn(),
   configFindUnique: vi.fn(),
   productFindMany: vi.fn(),
+  productUpdate: vi.fn(),
   transaction: vi.fn(),
   resultFindUnique: vi.fn(),
   scenarioFindUnique: vi.fn()
@@ -257,6 +259,7 @@ beforeEach(() => {
   approvalUpsert.mockReset();
   configFindUnique.mockReset();
   productFindMany.mockReset();
+  productUpdate.mockReset();
   transaction.mockReset();
   resultFindUnique.mockReset();
   scenarioFindUnique.mockReset();
@@ -290,7 +293,7 @@ beforeEach(() => {
     pricingProductResult: { findUnique: resultFindUnique },
     pricingListingScenario: { findUnique: scenarioFindUnique },
     projectMarketplaceConfig: { findUnique: configFindUnique },
-    productReview: { findMany: productFindMany }
+    productReview: { findMany: productFindMany, update: productUpdate }
   }));
 });
 
@@ -547,7 +550,7 @@ describe("POST /api/pricing/approvals", () => {
         pricingProductResult: { findUnique: resultFindUnique },
         pricingListingScenario: { findUnique: scenarioFindUnique },
         projectMarketplaceConfig: { findUnique: configFindUnique },
-        productReview: { findMany: productFindMany }
+        productReview: { findMany: productFindMany, update: productUpdate }
       });
       throw {
         code: "P2034",
@@ -638,6 +641,25 @@ describe("POST /api/pricing/approvals", () => {
 
     expect(response.status).toBe(422);
     expect(approvalUpsert).not.toHaveBeenCalled();
+  });
+
+  it("grava o valor aprovado no cadastro usado para exportação", async () => {
+    resultFindUnique.mockResolvedValue(mlResult);
+    scenarioFindUnique.mockResolvedValue(mlScenario);
+    evaluateMlPriceScenario.mockResolvedValue({ ...mlEvaluation(), suggestedPrice: 123.45 });
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      pricingListingScenarioId: "scenario-1",
+      approvedPriceCents: 12_345
+    }));
+
+    expect(response.status).toBe(200);
+    expect(productUpdate).toHaveBeenCalledTimes(1);
+    expect(productUpdate).toHaveBeenCalledWith({
+      where: { id: "parent-1" },
+      data: { price: 123.45 }
+    });
   });
 
   it("exige cenario ML pertencente ao resultado e recalcula o preco aprovado", async () => {
@@ -796,7 +818,7 @@ describe("POST /api/pricing/approvals", () => {
           pricingProductResult: { findUnique: resultFindUnique },
           pricingListingScenario: { findUnique: scenarioFindUnique },
           projectMarketplaceConfig: { findUnique: configFindUnique },
-          productReview: { findMany: productFindMany }
+          productReview: { findMany: productFindMany, update: productUpdate }
         });
       } finally {
         transactionOpen = false;
@@ -1396,7 +1418,7 @@ describe("aprovacao TikTok Shop", () => {
       pricingProductResult: { findUnique: resultFindUnique },
       pricingListingScenario: { findUnique: scenarioFindUnique },
       projectMarketplaceConfig: { findUnique: configFindUnique },
-      productReview: { findMany: productFindMany },
+      productReview: { findMany: productFindMany, update: productUpdate },
       marketplacePriceApproval: { upsert: approvalUpsert }
     }));
   });

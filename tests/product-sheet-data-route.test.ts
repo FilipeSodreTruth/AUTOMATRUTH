@@ -255,3 +255,28 @@ describe("POST /api/products/[id]/sheet-data - tipo do produto", () => {
     expect(productReviewUpdate).not.toHaveBeenCalled();
   });
 });
+
+describe("atributos separados do nome da variação", () => {
+  it("grava só o atributo normalizado e preserva nome, custo e demais dados", async () => {
+    productReviewFindUnique.mockResolvedValue({ ...baseProductReview, relationType: "variation" });
+    const response = await POST(request({ blingAttributes: " Cor: Branco ; Tamanho: 33 " }), { params: Promise.resolve({ id: "review-1" }) });
+    expect(response.status).toBe(200);
+    const data = productReviewUpdate.mock.calls[0][0].data;
+    expect(JSON.parse(data.rawSpreadsheetData)).toEqual({ Custo: 45.79, Outro: "valor", BlingVariationAttributes: "Cor:Branco;Tamanho:33" });
+    expect(data).not.toHaveProperty("originalName");
+    expect(data).not.toHaveProperty("cost");
+  });
+
+  it("recusa formato inválido sem escrever", async () => {
+    productReviewFindUnique.mockResolvedValue({ ...baseProductReview, relationType: "variation" });
+    const response = await POST(request({ blingAttributes: "Branco 33" }), { params: Promise.resolve({ id: "review-1" }) });
+    expect(response.status).toBe(400);
+    expect(productReviewUpdate).not.toHaveBeenCalled();
+  });
+
+  it("limpa o override para voltar ao automático", async () => {
+    productReviewFindUnique.mockResolvedValue({ ...baseProductReview, relationType: "variation", rawSpreadsheetData: JSON.stringify({ Outro: "valor", BlingVariationAttributes: "Cor:Preto" }) });
+    await POST(request({ blingAttributes: "" }), { params: Promise.resolve({ id: "review-1" }) });
+    expect(JSON.parse(productReviewUpdate.mock.calls[0][0].data.rawSpreadsheetData)).toEqual({ Outro: "valor" });
+  });
+});

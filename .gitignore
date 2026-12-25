@@ -33,3 +33,4 @@ comparacao-codex/
 # Listas de rollback dos scripts fix-* (dado de cliente, uma por execucao).
 # Ficam so na maquina de quem rodou - o registro da operacao vive no AuditLog.
 rollback-*.json
+.local-moveis/

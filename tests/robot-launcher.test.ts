@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { ROBOT_RUNTIME_FILES, buildLauncherCmd, buildStartupCmd, buildReadme, buildReadmeMac } from "../lib/robot-launcher";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 describe("ROBOT_RUNTIME_FILES", () => {
   it("inclui os 3 scripts .mjs do robo", () => {
@@ -22,7 +26,7 @@ describe("buildLauncherCmd", () => {
     expect(cmd).toContain("--token abc.def");
     expect(cmd).toContain("--roles photographic");
     expect(cmd).toContain("--watch");
-    expect(cmd).toContain("node scripts\\codex-image-robot.mjs");
+    expect(cmd).toContain("node scripts\\abrir-robo.mjs");
   });
 
   it("checa Node antes de rodar e usa CRLF (Windows)", () => {
@@ -54,10 +58,36 @@ describe("buildReadmeMac", () => {
   const r = buildReadmeMac({ projectName: "Loja X", token: "abc.def", baseUrl: "https://app.exemplo" });
 
   it("embute o token na linha de instalacao de uma linha", () => {
-    expect(r).toContain('AUTOMATRUTH_TOKEN="abc.def" /bin/bash -c');
+    expect(r).toContain("AUTOMATRUTH_TOKEN='abc.def' /bin/bash");
     // Instalador vem do proprio app (repo privado -> raw.githubusercontent da 404).
     expect(r).toContain("https://app.exemplo/api/images/robot-installer?token=abc.def");
     expect(r).not.toContain("raw.githubusercontent.com");
+  });
+
+  // 2026-12-01: colada no Terminal do Mac (zsh INTERATIVO), a linha morria com
+  // "zsh: event not found: /bin/bash" - "!" entre aspas duplas e expansao de
+  // historico. `zsh -c` nao expande historico, por isso o teste anterior passou.
+  it.skipIf(process.platform === "win32" || !existsSync("/bin/zsh"))("roda colada num zsh interativo (sem expansao de historico)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "txt-mac-"));
+    try {
+      // curl falso: entrega um instalador minimo e responde HTTP 200.
+      writeFileSync(join(dir, "curl"), [
+        "#!/bin/bash",
+        'while [ $# -gt 0 ]; do [ "$1" = "-o" ] && out="$2"; shift; done',
+        "printf '#!/bin/bash\\necho INSTALADOR-OK-$AUTOMATRUTH_TOKEN\\n' > \"$out\"",
+        "printf 200",
+      ].join("\n"));
+      chmodSync(join(dir, "curl"), 0o755);
+      const linha = r.split("\n").find((l) => l.includes("robot-installer?token="))!;
+      const res = spawnSync("/bin/zsh", ["-f", "-i"], {
+        input: linha + "\n", encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+      });
+      const saida = res.stdout + res.stderr;
+      expect(saida).not.toContain("event not found");
+      expect(saida).toContain("INSTALADOR-OK-abc.def");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("cita o projeto e a renovacao baixando o zip de novo", () => {

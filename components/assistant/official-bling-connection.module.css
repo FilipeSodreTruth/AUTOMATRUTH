@@ -105,6 +105,8 @@
 .scopeList li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .scopeList code { font-size: 11px; }
 .permissionWarning { border-left: 2px solid var(--danger, #dc5c5c); padding: 8px 10px; background: var(--panel-inset); }
+.domainNotice { margin-top: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.domainNotice a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
 .guideDialog { width: min(800px, calc(100vw - 40px)); max-width: none; max-height: calc(100dvh - 48px); margin: auto; padding: 0; border: 1px solid var(--line-neutral); border-radius: 18px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow-lift); overflow: hidden; }
 .guideDialog::backdrop { background: var(--overlay, rgba(0, 0, 0, 0.7)); }

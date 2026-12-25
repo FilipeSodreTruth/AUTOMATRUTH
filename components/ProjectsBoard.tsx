@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PortalShare } from "@/components/PortalShare";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Archive, ArchiveRestore, FolderOpen, FolderPlus, History, Plug, Share2, Trash2, Undo2, X } from "lucide-react";
@@ -11,7 +12,7 @@ import { OlistProjectPanel } from "@/components/OlistProjectPanel";
 import { ShareProjectPanel } from "@/components/ShareProjectPanel";
 import { ProjectPhotoExportButton } from "@/components/ProjectPhotoExportButton";
 import { canManageErpConnection } from "@/lib/erp-connection-access";
-import { imageSetLabel } from "@/lib/image-sets";
+import { IMAGE_SETS, type ImageSetId } from "@/lib/image-sets";
 
 import { filterProjects, getProjectPeople, type ProjectPerson } from "@/lib/project-filters";
 
@@ -198,15 +199,15 @@ export function ProjectsBoard({
     router.refresh();
   }
 
-  // Alterna o conjunto de imagens do projeto (padrao <-> roupa). So aparece
+  // Escolhe explicitamente o conjunto de imagens do projeto. So aparece
   // para admin ou dono: e configuracao de projeto, nao acao de operacao.
-  async function toggleImageSet(projectId: string, imageSet: string) {
+  async function changeImageSet(projectId: string, imageSet: ImageSetId) {
     setBusyId(projectId);
     setError(null);
     const response = await fetch(`/api/projects/${projectId}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ imageSet: imageSet === "roupa" ? "padrao" : "roupa" })
+      body: JSON.stringify({ imageSet })
     });
     setBusyId(null);
     if (!response.ok) { setError("Falha ao mudar o conjunto de imagens."); return; }
@@ -322,6 +323,19 @@ export function ProjectsBoard({
                   <FolderOpen size={15} /> {busyId === card.id ? "Abrindo..." : "Abrir"}
                 </Button>
               )}
+              {!card.archived && (
+                <Link className="focus-ring rounded-full px-3 py-2 text-sm hover:underline" href={`/portal?project=${card.id}`}>
+                  Ver vitrine
+                </Link>
+              )}
+              {!card.archived && !viewerIsCliente && (
+                <Link className="focus-ring rounded-full px-3 py-2 text-sm hover:underline" href={`/revisao/${card.id}`}>
+                  Revisão
+                </Link>
+              )}
+              {!card.archived && (viewerIsAdmin || (card.isOwner && !viewerIsCliente)) && (
+                <PortalShare id={card.id} name={card.name} />
+              )}
               <Link
                 href={`/projects/${card.id}/history`}
                 className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-full px-3 text-sm font-medium transition hover:bg-[color:var(--line)]"
@@ -345,15 +359,18 @@ export function ProjectsBoard({
                 {card.baseOnly ? "Cadastro base" : "Fluxo completo"}
               </Button>
               {(card.isOwner || viewerIsAdmin) && !viewerIsCliente && (
-                <Button
-                  variant="ghost"
-                  className="px-3"
-                  disabled={busyId === card.id}
-                  onClick={() => toggleImageSet(card.id, card.imageSet)}
-                  title="Conjunto de imagens: Padrão (4 artes) ou Roupa (conjunto de vestuário)"
-                >
-                  Imagens: {imageSetLabel(card.imageSet)}
-                </Button>
+                <label className="flex min-w-0 items-center gap-2 text-sm" style={{ color: "var(--muted)" }}>
+                  Imagens
+                  <Select
+                    className="w-auto min-w-0"
+                    aria-label={`Conjunto de imagens de ${card.name}`}
+                    value={card.imageSet}
+                    disabled={busyId === card.id}
+                    onChange={(event) => changeImageSet(card.id, event.target.value as ImageSetId)}
+                  >
+                    {IMAGE_SETS.map((set) => <option key={set.id} value={set.id}>{set.label}</option>)}
+                  </Select>
+                </label>
               )}
               <Button
                 variant="ghost"

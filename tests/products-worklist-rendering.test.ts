@@ -14,7 +14,7 @@ vi.mock("next/link", () => ({ default: ({ children, prefetch: _prefetch, ...prop
 function products(count: number): QueueProduct[] {
   return Array.from({ length: count }, (_, i) => ({
     id: `p${i}`, originalName: `Radiador ${i}`, sku: `SKU${i}`, gtin: null, parentSku: null,
-    relationType: "simple", cloneParentData: false, shareParentDescription: false,
+    imageSet: "padrao", relationType: "simple", cloneParentData: false, shareParentDescription: false,
     status: i % 2 ? "ai_approved" : "pending_review", useOwnImages: false, ownImages: null,
     manualPhotoUrl: null, confidenceLevel: "alta", scoreChosen: 90,
     blingExportedAt: null, olistExportedAt: null, decisions: [], candidates: [], images: [], category: null, hasAi: true

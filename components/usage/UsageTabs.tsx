@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-export type UsageTab = "custo" | "clientes" | "layout" | "assistentes";
+export type UsageTab = "custo" | "clientes" | "layout" | "assistentes" | "erros";
 
 const TABS: Array<{ tab: UsageTab; label: string }> = [
   { tab: "custo", label: "Custo de IA" },
@@ -10,6 +10,8 @@ const TABS: Array<{ tab: UsageTab; label: string }> = [
   // que so compartilha com a gente a assinatura do Codex. Aba propria porque
   // misturar com "Custo de IA" daria a impressao de ser gasto do robo de imagens.
   { tab: "layout", label: "Layout Nuvemshop" },
+  // Falhas enviadas pelo robô de fotos do PC do operador (2026-12-02).
+  { tab: "erros", label: "Erros do robô" },
 ];
 
 // Aba "Clientes" (relatorio comercial por conta cliente) separada da aba de

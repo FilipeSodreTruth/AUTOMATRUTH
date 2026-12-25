@@ -9,6 +9,7 @@ import { getSessionUser, isCliente } from "@/lib/session";
 import { HelpLink } from "@/components/HelpLink";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
+import { ProductReviewNotes } from "@/components/ProductReviewNotes";
 import { ProductReviewTabs } from "@/components/ProductReviewTabs";
 import { ProductQueueNav } from "@/components/products/ProductQueueNav";
 import { ProductStageProvider, ProductStageTabs } from "@/components/products/ProductStage";
@@ -25,7 +26,7 @@ import { StatusTimeline } from "@/components/StatusTimeline";
 import { SizeChartPanel } from "@/components/SizeChartPanel";
 import { candidateImageUrls } from "@/lib/candidate-media";
 import { fromJsonString } from "@/lib/json";
-import { imageSetOf } from "@/lib/image-sets";
+import { imageSetOf, requiredSlotsOf } from "@/lib/image-sets";
 import { resolveCandidateMainLink } from "@/lib/ml-links";
 import { parseSizeChart, sizeChartSkeleton } from "@/lib/size-chart";
 import { productStatusLabel } from "@/lib/utils";
@@ -43,6 +44,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       exports: { orderBy: { createdAt: "desc" } },
       webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 },
       images: { orderBy: { slot: "asc" } },
+      reviewNotes: { where: { resolvedAt: null }, orderBy: { createdAt: "asc" } },
       project: { select: { baseOnly: true, imageSet: true, requiredPhotoCount: true, owner: { select: { clientAccountId: true } } } }
     }
   });
@@ -96,6 +98,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   // mesmo se o banco tiver "roupa" gravado por engano). Esqueleto sai das mesmas
   // variacoes ja carregadas acima (so produto PAI tem; variacao vem sempre vazio).
   const imageSet = imageSetOf(product.project);
+  const requiredImageCount = imageSet === "moveis" ? requiredSlotsOf(imageSet).length : product.project?.requiredPhotoCount ?? 4;
   const sizeChart = parseSizeChart(product.sizeChart);
   const sizeChartSkel = sizeChartSkeleton(variations.map((v) => v.originalName));
 
@@ -396,12 +399,16 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           esquerda so vira "esquerda" via col-start no xl). */}
       <div className="grid gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[420px_1fr]">
         <div className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-1 xl:min-h-0 xl:overflow-auto xl:pr-1">
+        {product.projectId && !isCliente(user) && <ProductReviewNotes projectId={product.projectId} notes={product.reviewNotes.map((n) => ({
+          id: n.id, productId: product.id, origin: n.origin, target: n.target, photoUrl: n.photoUrl, text: n.text,
+          author: n.author, createdAt: n.createdAt.toISOString(), resolved: false
+        }))} />}
         <ProductReviewTabs
           summary={sourceSummary}
           question={{
             anuncio: "Este é o anúncio certo do Mercado Livre?",
             descricao: "O texto está bom?",
-            imagens: `Aprove as ${product.project?.requiredPhotoCount ?? 4} fotos do produto.`
+            imagens: `Aprove as ${requiredImageCount} fotos do produto.`
           }}
           baseOnly={product.project?.baseOnly ?? false}
           anuncio={
@@ -457,8 +464,9 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                 <ProductImagesSection
                   productId={product.id}
                   productName={product.originalName}
-                  requiredPhotoCount={product.project?.requiredPhotoCount ?? 4}
-                  referenceSlotsEnabled={referenceSlotsEnabled}
+                  requiredPhotoCount={requiredImageCount}
+                  imageSet={imageSet}
+                  referenceSlotsEnabled={referenceSlotsEnabled && imageSet !== "moveis"}
                   showReference={false}
                   referenceInitialUrl={product.manualPhotoUrl}
                   referencePhotos={photoImageUrls}

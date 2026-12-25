@@ -10,6 +10,7 @@ import {
   SHEET_BLING_ID_COLUMN,
   SHEET_ID_COLUMN,
   SHEET_PARENT_SKU_COLUMN,
+  SHEET_BLING_ATTRIBUTES_COLUMN,
   normalizeHeader
 } from "./spreadsheet";
 
@@ -85,7 +86,7 @@ export function isRowEmpty(row: SheetRow): boolean {
 // ou apelido conhecido). Devolve o NOME da coluna canonica ou null.
 function matchHeaderCell(cell: string): string | null {
   const normalized = normalizeHeader(cell);
-  const exact = [...REQUIRED_SPREADSHEET_COLUMNS, SHEET_ID_COLUMN, SHEET_BLING_ID_COLUMN, SHEET_PARENT_SKU_COLUMN]
+  const exact = [...REQUIRED_SPREADSHEET_COLUMNS, SHEET_ID_COLUMN, SHEET_BLING_ID_COLUMN, SHEET_PARENT_SKU_COLUMN, SHEET_BLING_ATTRIBUTES_COLUMN]
     .find((column) => normalizeHeader(column) === normalized);
   if (exact) return exact;
   return HEADER_ALIASES[normalized] ?? null;

@@ -5,8 +5,10 @@ import {
   isFinalManualDescription,
   variationPromptIncludesManualDescriptions
 } from "@/lib/ai-copy";
+import { imageSetOf } from "@/lib/image-sets";
 import { approvedImageLinks } from "@/lib/bling-api-export";
 import { comAvisoIlustrativo } from "@/lib/erp-export-shared";
+import { readBlingAttributes } from "@/lib/bling-variation-attributes";
 import { fromJsonString } from "@/lib/json";
 
 export const BLING_COLUMNS = [
@@ -89,6 +91,7 @@ type ExportProduct = ProductReview & {
   decisions: ReviewDecision[];
   candidates: MercadoLivreCandidate[];
   images?: ProductImage[];
+  project?: { imageSet?: string | null; owner: { clientAccountId: string | null } } | null;
 };
 
 export function buildBlingCsv(products: ExportProduct[], tag?: string) {
@@ -167,9 +170,9 @@ export function buildBlingRow(
     // "...Mola - Branca" e variacao "...Mola - Vermelha" -> "Modelo:Vermelha"),
     // ou o nome inteiro quando nao ha prefixo comum util.
     "Descrição": isVariation
-      ? isAttributeFormat(product.originalName)
+      ? readBlingAttributes(product.rawSpreadsheetData) || (isAttributeFormat(product.originalName)
         ? product.originalName.trim()
-        : `Modelo:${variationAttributeValue(nameDiffFromParent(product.originalName, parentName))}`
+        : `Modelo:${variationAttributeValue(nameDiffFromParent(product.originalName, parentName))}`)
       : title,
     Unidade: "UN", // regra do cliente: sempre UN
     NCM: product.ncm || sheet.NCM || "",
@@ -224,7 +227,7 @@ export function buildBlingRow(
       ? ""
       : (fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim()).length
           ? fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim())
-          : approvedImageLinks(product.images ?? [])
+          : approvedImageLinks(product.images ?? [], imageSetOf(product.project))
         ).join("|"),
     "Link Externo": "",
     "Meses Garantia no Fornecedor": "",

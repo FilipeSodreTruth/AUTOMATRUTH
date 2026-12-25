@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma, ProductReview } from "@prisma/client";
 import { productWorklistQuery } from "@/lib/product-worklist-query";
 import type { StageCounts } from "@/lib/workflow-stage";
+import { imageSetOf } from "@/lib/image-sets";
 import { countsAsRequiredPhoto, countsTowardsPhotoStatus } from "@/lib/image-roles";
 import { ownImageCount, SLOTS_NECESSARIOS } from "@/lib/product-report";
 
@@ -49,6 +50,7 @@ const productInclude = {
   ...productScalars,
   prohibitedMarketplaces: true,
   prohibitedReason: true,
+  project: { select: { imageSet: true, owner: { select: { clientAccountId: true } } } },
   decisions: {
     orderBy: { createdAt: "desc" as const },
     take: 1,
@@ -160,7 +162,8 @@ async function loadQueueProducts(projectId: string, observe?: QueueLoadObserver)
 
 function queueForBrowser(rows: Awaited<ReturnType<typeof loadQueueProducts>>) {
   // Texto completo e metadados dos contadores ficam somente no servidor.
-  return rows.map(({ aiGenerations, prohibitedMarketplaces: _marketplaces, prohibitedReason: _reason, ...product }) => ({
+  return rows.map(({ aiGenerations, project, prohibitedMarketplaces: _marketplaces, prohibitedReason: _reason, ...product }) => ({
+    imageSet: imageSetOf(project),
     ...product,
     hasAi: Boolean(aiGenerations[0]?.titleSeo || aiGenerations[0]?.descriptionHtml)
   }));
@@ -172,7 +175,7 @@ export async function getProductQueue(projectId: string) {
 
 type CountProduct = Pick<ProductReview, "id" | "sku" | "parentSku" | "originalName" | "relationType" | "cloneParentData" |
   "status" | "useOwnImages" | "ownImages" | "confidenceLevel" | "scoreChosen" | "prohibitedMarketplaces" | "prohibitedReason" |
-  "blingExportedAt" | "olistExportedAt">;
+  "blingExportedAt" | "olistExportedAt"> & { project?: { imageSet: string; owner: { clientAccountId: string | null } } | null };
 type CountSnapshot = {
   products: CountProduct[];
   latestDecisionByProduct: Map<string, string>;
@@ -224,7 +227,8 @@ async function loadCountSnapshot(projectId: string): Promise<CountSnapshot> {
     prohibitedReason: true,
     blingExportedAt: true,
     olistExportedAt: true,
-    createdAt: true
+    createdAt: true,
+    project: { select: { imageSet: true, owner: { select: { clientAccountId: true } } } }
   } as const;
   const parentsAndSingles = await prisma.productReview.findMany({
     where: { projectId, relationType: { not: "variation" } },
@@ -297,12 +301,14 @@ function countSnapshot(snapshot: CountSnapshot, requiredPhotoCount: number, base
   // de imagens do grid): tem imagem pending_review/aprovada parcial, e nao "minhas fotos".
   const photosToReview = products.filter((p) => {
     if (baseOnly || p.useOwnImages) return false;
-    const relevantes = (imagesByProduct.get(p.id) ?? []).filter((image) => countsTowardsPhotoStatus(image.slot) && image.status !== "rejected");
+    const imageSet = imageSetOf(p.project);
+    const targetCount = imageSet === "moveis" ? 6 : requiredPhotoCount;
+    const relevantes = (imagesByProduct.get(p.id) ?? []).filter((image) => countsTowardsPhotoStatus(image.slot, imageSet) && image.status !== "rejected");
     const visible = relevantes.filter((image) => image.status !== "discarded");
     const approved = visible.filter((image) => image.status === "approved").length;
     const pending = visible.filter((image) => image.status === "pending_review").length;
     const discarded = relevantes.filter((image) => image.status === "discarded").length;
-    const required = Math.max(1, requiredPhotoCount - (requiredPhotoCount === SLOTS_NECESSARIOS ? discarded : 0));
+    const required = Math.max(1, targetCount - (imageSet === "moveis" || targetCount === SLOTS_NECESSARIOS ? discarded : 0));
     if (approved >= required) return false;
     return pending > 0 || approved > 0;
   }).length;
@@ -311,7 +317,9 @@ function countSnapshot(snapshot: CountSnapshot, requiredPhotoCount: number, base
   const photosGenerating = products.filter((p) => {
     if (baseOnly || p.status === "prohibited") return false;
     if (p.useOwnImages) return false;
-    return (imagesByProduct.get(p.id) ?? []).some((image) => image.status === "generating");
+    return (imagesByProduct.get(p.id) ?? []).some((image) => image.status === "generating" && (
+      imageSetOf(p.project) === "moveis" ? countsAsRequiredPhoto(image.slot, "moveis") : !image.slot.includes("-moveis-")
+    ));
   }).length;
 
   const count = products.reduce<Record<string, number>>((total, product) => {
@@ -325,11 +333,13 @@ function countSnapshot(snapshot: CountSnapshot, requiredPhotoCount: number, base
   const exported = products.filter((product) => product.status === "exported" || product.blingExportedAt || product.olistExportedAt).length;
   const readyPhotos = (product: (typeof products)[number]) => {
     if (baseOnly) return true;
-    if (product.useOwnImages) return ownImageCount(product.ownImages) >= requiredPhotoCount;
-    const relevant = (imagesByProduct.get(product.id) ?? []).filter((image) => countsTowardsPhotoStatus(image.slot));
+    const imageSet = imageSetOf(product.project);
+    const targetCount = imageSet === "moveis" ? 6 : requiredPhotoCount;
+    if (product.useOwnImages) return ownImageCount(product.ownImages) >= targetCount;
+    const relevant = (imagesByProduct.get(product.id) ?? []).filter((image) => countsTowardsPhotoStatus(image.slot, imageSet));
     const approved = relevant.filter((image) => image.status === "approved").length;
     const discarded = relevant.filter((image) => image.status === "discarded").length;
-    const threshold = Math.max(1, requiredPhotoCount - (requiredPhotoCount === SLOTS_NECESSARIOS ? discarded : 0));
+    const threshold = Math.max(1, targetCount - (imageSet === "moveis" || targetCount === SLOTS_NECESSARIOS ? discarded : 0));
     return approved >= threshold;
   };
   const candidateReady = products.filter((product) => ["ai_approved", "ready_to_export"].includes(product.status) && readyPhotos(product));

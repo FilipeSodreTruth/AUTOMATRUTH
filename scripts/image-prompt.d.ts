@@ -8,12 +8,16 @@ export function buildPrompt(
     title?: string;
     desc?: string;
     imageCount?: number;
+    // Móveis: últimas imagens anexadas são guias de estilo; não entram em imageCount.
+    styleReferenceCount?: number;
     artDirection?: unknown;
     correction?: string;
     target?: "codex" | "openai";
     sceneOnly?: boolean;
-    // Ausente = "padrao" = comportamento historico.
+    // Ausente = "padrao" = comportamento historico; "moveis" usa seis prompts fixos.
     imageSet?: string;
+    plainPrint?: boolean;
+    sensitiveLevel?: number;
   }
 ): string;
 export function commonRules(

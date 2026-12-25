@@ -12,6 +12,7 @@ import { missingRequiredImages } from "@/lib/erp-export-shared";
 export const dynamic = "force-dynamic";
 
 const INCLUDE = {
+  project: { select: { imageSet: true, owner: { select: { clientAccountId: true } } } },
   aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1 },
   decisions: { orderBy: { createdAt: "desc" as const }, take: 1 },
   candidates: true,
@@ -41,6 +42,7 @@ export async function GET() {
     where: { projectId: project.id, relationType: { not: "variation" }, ...EXPORTABLE_WHERE },
     select: {
       id: true, originalName: true, sku: true, ownImages: true,
+      project: { select: { imageSet: true, owner: { select: { clientAccountId: true } } } },
       images: { select: { slot: true, status: true, publicUrl: true } },
     },
     orderBy: { createdAt: "asc" }
