@@ -35,7 +35,7 @@ describe("normalizeMarketplaceSquare", () => {
       const meta = await sharp(Buffer.from(out!.bytes)).metadata();
       expect(meta.width).toBe(MARKETPLACE_SQUARE);
       expect(meta.height).toBe(MARKETPLACE_SQUARE);
-      expect(out!.contentType).toBe("image/png");
+      expect(out!.contentType).toBe("image/jpeg");
     }
   );
 
@@ -72,13 +72,13 @@ describe("normalizeMarketplaceSquare", () => {
     expect(await normalizeMarketplaceSquare(new Uint8Array([1, 2, 3]))).toBeNull();
   });
 
-  it("webp vira PNG - Shopee rejeita webp na exportacao", async () => {
+  it("webp vira JPEG - Shopee rejeita webp na exportacao", async () => {
     const webp = await sharp({ create: { width: 500, height: 500, channels: 3, background: { r: 10, g: 120, b: 200 } } })
       .webp()
       .toBuffer();
     const out = await normalizeMarketplaceSquare(webp);
-    expect(out!.contentType).toBe("image/png");
+    expect(out!.contentType).toBe("image/jpeg");
     const meta = await sharp(Buffer.from(out!.bytes)).metadata();
-    expect(meta.format).toBe("png");
+    expect(meta.format).toBe("jpeg");
   });
 });

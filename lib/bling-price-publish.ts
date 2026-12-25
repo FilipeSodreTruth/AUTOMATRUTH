@@ -17,6 +17,7 @@ import {
 import { prisma } from "@/lib/prisma";
 
 export type PricePushPreviewItem = {
+  listingCode?: string;
   id: string;
   parentProductReviewId: string;
   productReviewId: string;
@@ -609,6 +610,7 @@ export async function createBlingPricePreview(
       parentProductReviewId: item.parentProductReviewId,
       productReviewId: item.productReviewId,
       sku: item.sku,
+      listingCode: item.listingCode,
       oldPriceCents: item.oldPriceCents,
       oldPromotionalPriceCents: item.oldPromotionalPriceCents,
       newPriceCents: item.newPriceCents,
@@ -678,6 +680,7 @@ async function previewProduct(input: {
     return {
       ...base,
       blingProductStoreId: lookup.binding.id,
+      listingCode: String(lookup.binding.codigo ?? "").trim(),
       oldPriceCents,
       oldPromotionalPriceCents,
       status: alreadyUpdated ? "already_updated" : "ready",

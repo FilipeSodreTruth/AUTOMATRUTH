@@ -24,23 +24,27 @@ export function imageFormatMeta(format: "png" | "jpeg"): { ext: "png" | "jpg"; c
     : { ext: "png", contentType: "image/png" };
 }
 
-// Encoda dentro do teto: PNG por padrao; JPEG em degraus de qualidade se estourar.
-// (Movida de lib/card-compositor.ts; maxBytes agora e parametro.)
-export async function encodeWithinBudget(png: Buffer, maxBytes: number): Promise<EncodedImage> {
-  if (png.byteLength <= maxBytes) {
-    return { bytes: new Uint8Array(png), format: "png" };
+// O fluxo Bling → Shopee é mais restritivo que o ERP. Mantemos texto e
+// detalhes coloridos em 4:4:4 antes de recorrer a uma compressão maior.
+const MAX_LISTING_BYTES = 990_000;
+
+export async function encodeListingJpeg(source: ReturnType<typeof sharp>, maxBytes = MAX_LISTING_BYTES): Promise<Buffer> {
+  const limit = Math.min(maxBytes, MAX_LISTING_BYTES);
+  const opaque = source.flatten({ background: "#ffffff" });
+  for (const quality of [92, 86, 80, 72, 65, 55, 44, 35]) {
+    const bytes = await opaque.clone().jpeg({
+      quality, chromaSubsampling: quality >= 80 ? "4:4:4" : "4:2:0"
+    }).toBuffer();
+    if (bytes.length <= limit) return bytes;
   }
-  for (const quality of [92, 85, 80, 72, 65, 55]) {
-    const jpg = await sharp(png).jpeg({ quality }).toBuffer();
-    if (jpg.byteLength <= maxBytes || quality === 55) {
-      return { bytes: new Uint8Array(jpg), format: "jpeg" };
-    }
-  }
-  return { bytes: new Uint8Array(png), format: "png" };
+  throw new Error("A imagem excede o limite mesmo após a compressão.");
 }
 
-// Normaliza uma imagem crua (slots 1/4 do robo) para 1200x1200 e aplica o teto.
+export async function encodeWithinBudget(input: Buffer, maxBytes: number): Promise<EncodedImage> {
+  return { bytes: await encodeListingJpeg(sharp(input), maxBytes), format: "jpeg" };
+}
+
 export async function normalizeUploadedImage(bytes: Uint8Array, maxBytes: number): Promise<EncodedImage> {
-  const png = await sharp(Buffer.from(bytes)).resize(SIZE, SIZE, { fit: "cover" }).png({ compressionLevel: 9 }).toBuffer();
-  return encodeWithinBudget(png, maxBytes);
+  const source = sharp(bytes).rotate().resize(SIZE, SIZE, { fit: "cover" });
+  return { bytes: await encodeListingJpeg(source, maxBytes), format: "jpeg" };
 }

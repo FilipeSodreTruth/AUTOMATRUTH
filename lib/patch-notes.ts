@@ -10,6 +10,21 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-12-25",
+    title: "Preços e vínculos no Bling",
+    description: "Na prévia do Mercado Livre, confira o código do anúncio. Se faltar o ID do Bling, consulte o SKU e confirme o vínculo antes de gerar outra prévia. A associação não envia preços."
+  },
+  {
+    date: "2026-12-25",
+    title: "Confirmação de envio ao ERP",
+    description: "Se o Bling ou Olist demorar demais, o lote continua e mostra quais produtos ficaram sem confirmação. Confira esses itens no ERP antes de reenviar."
+  },
+  {
+    date: "2026-12-25",
+    title: "Fotos de anúncio em JPEG",
+    description: "As novas fotos de anúncio são salvas em JPEG com até 990 KB para facilitar o envio à Shopee pelo Bling. As imagens anteriores e seus links continuam como estavam."
+  },
+  {
+    date: "2026-12-25",
     title: "Truth Vendas na Pré-venda",
     description: "Abra Truth Vendas no simulador para baixar a versão mais recente e instalar no Chrome. A extensão pesquisa concorrentes por produto ou catálogo. Removemos as capturas pela antiga Truth Capture nas outras telas e preservamos os registros salvos."
   },

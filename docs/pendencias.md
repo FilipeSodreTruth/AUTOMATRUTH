@@ -25,3 +25,9 @@ Tiradas do `HANDOFF.md` em 2026-12-25. Não dá para confirmar pelo código se j
 - Para verificar o site com sessão administrativa, abrir `/api/admin/runtime-diagnostics?infra=1`. Conferir os limites efetivos e se o volume de imagens está montado. O worker tem ambiente próprio.
 - O servidor reconhece JPEG, PNG, WebP e GIF enviados como `application/octet-stream` após decodificar o arquivo.
 - A [tabela de preços da Amazon](https://venda.amazon.com.br/precos) confirma R$ 6,50 no DBA para preço de R$ 30,00. Há testes em R$ 29,99 e R$ 30,00.
+
+## Retomar depois
+
+- [ ] CRM e Google Drive. Usar um projeto de homologação para confirmar a leitura de uma foto pela conta de serviço e sua chegada como referência da IA. Repetir a importação sem duplicação. Uma resposta de sucesso pode conter aviso de falha no Drive.
+- [ ] Discutir a precificação interna e o link do cliente com fotos, título e preço por plataforma. Delimitar quais custos e margens podem ser exibidos externamente. A comparação em Excel fica adiada.
+- [ ] Validar permissões de canais e vínculos do Bling por aplicativo antes de ampliar a sincronização de SKUs. Alterar escopos de um aplicativo pode exigir nova autorização dos usuários.

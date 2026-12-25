@@ -16,6 +16,7 @@ export type OlistResponse<T = any> = {
   ok: boolean;
   status: number;
   body: T;
+  unconfirmed?: boolean;
 };
 
 type TokenResponse = {
@@ -158,6 +159,7 @@ async function refreshAccessToken(projectId: string, refreshToken: string) {
 // Keycloak padrao: client_id e client_secret vao NO CORPO form-urlencoded (nao Basic).
 async function requestToken(params: Record<string, string>, clientId: string, clientSecret: string): Promise<TokenResponse> {
   const response = await fetch(OLIST_TOKEN_URL, {
+    signal: AbortSignal.timeout(30_000),
     method: "POST",
     headers: {
       "content-type": "application/x-www-form-urlencoded",
@@ -207,8 +209,11 @@ export async function olistFetch<T = any>(path: string, options: OlistFetchOptio
     }
   }
 
+  const reading = ["GET", "HEAD"].includes((options.method || "GET").toUpperCase());
+  // Se uma escrita ficou sem resposta, o ERP pode já ter aplicado a operação.
+  const maxRetries = reading ? MAX_RETRIES : 0;
   let lastResponse: OlistResponse<T> = { ok: false, status: 0, body: {} as T };
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const headers: Record<string, string> = {
       accept: "application/json",
       authorization: `Bearer ${await getOlistAccessToken(projectId)}`,
@@ -221,33 +226,46 @@ export async function olistFetch<T = any>(path: string, options: OlistFetchOptio
     }
 
     let response: Response;
+    let text: string;
     try {
-      response = await fetch(url.toString(), { method: options.method || "GET", headers, body: payload });
+      response = await fetch(url.toString(), { method: options.method || "GET", headers, body: payload, signal: AbortSignal.timeout(30_000) });
+      text = await response.text();
     } catch (error) {
-      if (attempt < MAX_RETRIES) {
+      if (attempt < maxRetries) {
         await sleep(backoffMs(attempt));
         continue;
       }
       const message = error instanceof Error ? error.message : "Erro de rede";
       await logOlistCall("olist_api", url.toString(), null, null, "error", null, message);
-      return { ok: false, status: 0, body: { error: message } as T };
+      return { ok: false, status: 0, body: { error: message } as T, ...(!reading && { unconfirmed: true }) };
     }
 
-    const text = await response.text();
     const body = safeJson(text) as T;
     lastResponse = { ok: response.ok, status: response.status, body };
+    // Um proxy pode devolver HTML com status 200. O cadastro precisa de
+    // uma confirmação real. PUTs sem conteúdo (204) continuam válidos.
+    if (response.ok && options.method?.toUpperCase() === "POST" && path === "/produtos" &&
+        !(body as any)?.data?.id && !(body as any)?.id) {
+      lastResponse.ok = false;
+      lastResponse.unconfirmed = true;
+    }
+    if (!reading && (response.status >= 500 || response.status === 408)) {
+      lastResponse.unconfirmed = true;
+    }
 
     // Rate limit do Tiny varia por plano do cliente (60-240 req/min): honra o
     // Retry-After do 429 e cai no backoff exponencial nos demais casos.
     if (response.status === 429 || response.status >= 500) {
-      if (attempt < MAX_RETRIES) {
+      if (attempt < maxRetries) {
         const retryAfter = Number(response.headers.get("retry-after"));
-        await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoffMs(attempt));
-        continue;
+        if (!Number.isFinite(retryAfter) || retryAfter <= 30) {
+          await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoffMs(attempt));
+          continue;
+        }
       }
     }
 
-    await logOlistCall("olist_api", url.toString(), options.body ?? null, response.ok ? null : body, response.ok ? "success" : "error", response.status);
+    await logOlistCall("olist_api", url.toString(), options.body ?? null, lastResponse.ok ? null : body, lastResponse.ok ? "success" : "error", response.status);
     return lastResponse;
   }
   return lastResponse;

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { buildSendPlan } from "@/lib/erp-send-plan";
+import { requestErpExport } from "@/lib/erp-export-request";
 
 // Motor compartilhado de envio direto pra um ERP via API (1 produto por vez,
 // com log ao vivo). Logica extraida de useBlingExport (que por sua vez veio
@@ -86,7 +87,8 @@ export function useErpApiExport(
     setBulkMsg("");
     let info: { ok?: boolean; connected?: boolean; products?: { id: string; missingImages?: string[] | null }[] };
     try {
-      info = await (await fetch(cfg.endpoint)).json();
+      const { response, data } = await requestErpExport(cfg.endpoint, {}, 15_000);
+      info = response.ok ? data : { ok: false };
     } catch {
       notify(`Falha ao consultar o ${cfg.erpName}.`, "err");
       return;
@@ -131,49 +133,68 @@ export function useErpApiExport(
     setExportLog([]);
     setExportProgress({ done: 0, total: enviar.length });
     const tally = { created: 0, updated: 0, skipped: 0, failed: 0 };
-    for (const id of enviar) {
-      const fallbackName = products.find((p) => p.id === id)?.originalName || id;
-      try {
-        const res = await fetch(cfg.endpoint, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ productId: id, mode: "update" })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.ok) {
-          if (data.action === "created") tally.created += 1;
-          else if (data.action === "updated") tally.updated += 1;
-          else tally.skipped += 1;
-          setExportLog((prev) => [...prev, { name: data.name || fallbackName, ok: true, action: data.action, warn: data.stockWarning || data.warning }]);
-          if (data.action !== "skipped") setExportedNow((prev) => new Set(prev).add(id));
-        } else {
+    let unconfirmed = 0;
+    let historyWarning = "";
+    try {
+      for (const id of enviar) {
+        const fallbackName = products.find((p) => p.id === id)?.originalName || id;
+        try {
+          const { response: res, data } = await requestErpExport(cfg.endpoint, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ productId: id, mode: "update" })
+          });
+          if (res.ok && data.ok) {
+            if (data.action === "created") tally.created += 1;
+            else if (data.action === "updated") tally.updated += 1;
+            else tally.skipped += 1;
+            setExportLog((prev) => [...prev, { name: data.name || fallbackName, ok: true, action: data.action, warn: data.stockWarning || data.warning }]);
+            if (data.action !== "skipped") setExportedNow((prev) => new Set(prev).add(id));
+          } else {
+            tally.failed += 1;
+            if (data.unconfirmed) unconfirmed += 1;
+            const error = data.unconfirmed
+              ? `Envio sem confirmação. Confira no ${cfg.erpName} antes de reenviar.`
+              : data.error || `HTTP ${res.status}`;
+            setExportLog((prev) => [...prev, { name: data.name || fallbackName, ok: false, error }]);
+          }
+        } catch (e) {
           tally.failed += 1;
-          const error = data.error || `HTTP ${res.status}`;
-          setExportLog((prev) => [...prev, { name: data.name || fallbackName, ok: false, error }]);
+          unconfirmed += 1;
+          const error = `Sem confirmação no ${cfg.erpName}. ${e instanceof Error ? e.message : "Falha de rede."}`;
+          setExportLog((prev) => [...prev, { name: fallbackName, ok: false, error }]);
         }
-      } catch (e) {
-        tally.failed += 1;
-        const error = e instanceof Error ? e.message : "falha de rede";
-        setExportLog((prev) => [...prev, { name: fallbackName, ok: false, error }]);
+        setExportProgress((prev) => (prev ? { ...prev, done: prev.done + 1 } : prev));
       }
-      setExportProgress((prev) => (prev ? { ...prev, done: prev.done + 1 } : prev));
+      const total = tally.created + tally.updated;
+      if (total > 0) {
+        try {
+          const { response, data } = await requestErpExport(cfg.endpoint, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ finalize: true, applied: total })
+          }, 15_000);
+          if (!response.ok || !data.ok) throw new Error("historico indisponivel");
+        } catch {
+          historyWarning = " Não foi possível confirmar o registro no histórico.";
+        }
+      }
+    } finally {
+      setExporting(false);
     }
-    const total = tally.created + tally.updated;
-    if (total > 0) {
-      await fetch(cfg.endpoint, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ finalize: true, applied: total })
-      }).catch(() => {});
-    }
-    setExporting(false);
     const okCount = tally.created + tally.updated;
-    if (okCount > 0 && tally.failed === 0) {
+    if (unconfirmed > 0) {
+      notify(`Envio sem confirmação: ${okCount} confirmado(s), ${unconfirmed} sem resposta${tally.failed > unconfirmed ? `, ${tally.failed - unconfirmed} com erro` : ""}. Confira no ${cfg.erpName} antes de reenviar.`, "err");
+    } else if (okCount > 0 && tally.failed === 0) {
       notify(`✓ Enviado pro ${cfg.erpName}: ${tally.created} criado(s), ${tally.updated} atualizado(s)${tally.skipped ? `, ${tally.skipped} pulado(s)` : ""}.`, "ok");
     } else if (okCount > 0) {
       notify(`Parcial: ${tally.created} criado(s), ${tally.updated} atualizado(s), ${tally.failed} com erro (ver abaixo).`, "err");
     } else {
       notify(`Nada enviado: ${tally.failed} com erro${tally.skipped ? `, ${tally.skipped} pulado(s)` : ""} (ver abaixo).`, "err");
+    }
+    if (historyWarning) {
+      setBulkMsg((message) => message + historyWarning);
+      if (tally.failed === 0) setBulkMsgType("info");
     }
     router.refresh();
   }

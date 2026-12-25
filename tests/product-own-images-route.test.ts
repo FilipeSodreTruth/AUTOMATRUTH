@@ -25,7 +25,7 @@ vi.mock("@/lib/image-rehost", () => ({
   fetchImageBytes: vi.fn(),
   normalizeImageUrl: (u: string) => u,
 }));
-vi.mock("@/lib/image-normalize", () => ({ normalizeForUpload: vi.fn(), normalizeMarketplaceSquare: vi.fn() }));
+vi.mock("@/lib/image-normalize", () => ({ normalizeUploadedImage: vi.fn(), normalizeMarketplaceSquare: vi.fn() }));
 vi.mock("@/lib/client-gate", () => ({ gateProjectMutation: vi.fn() }));
 vi.mock("@/lib/client-consume", () => ({ maybeConsumeCredit: vi.fn() }));
 
@@ -34,7 +34,7 @@ import { POST as extraImagesPOST } from "@/app/api/products/[id]/extra-images/ro
 import { getSessionUser } from "@/lib/session";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { fetchImageBytes } from "@/lib/image-rehost";
-import { normalizeForUpload, normalizeMarketplaceSquare } from "@/lib/image-normalize";
+import { normalizeUploadedImage, normalizeMarketplaceSquare } from "@/lib/image-normalize";
 import { gateProjectMutation } from "@/lib/client-gate";
 import { maybeConsumeCredit } from "@/lib/client-consume";
 
@@ -57,7 +57,7 @@ beforeEach(() => {
   vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   vi.mocked(fetchImageBytes).mockResolvedValue(null);
   const normalizada = { bytes: new Uint8Array([1]), contentType: "image/jpeg", ext: "jpg" };
-  vi.mocked(normalizeForUpload).mockResolvedValue(normalizada as never);
+  vi.mocked(normalizeUploadedImage).mockResolvedValue(normalizada as never);
   vi.mocked(normalizeMarketplaceSquare).mockResolvedValue(normalizada as never);
   vi.mocked(gateProjectMutation).mockResolvedValue(null);
   vi.mocked(maybeConsumeCredit).mockResolvedValue({ consumed: true });
@@ -144,4 +144,21 @@ describe("POST /api/products/[id]/extra-images", () => {
     expect(imageCreate).not.toHaveBeenCalled();
     expect(maybeConsumeCredit).not.toHaveBeenCalled();
   });
+});
+
+it("uma foto extra inválida não vira arquivo WebP de anúncio", async () => {
+  vi.mocked(fetchImageBytes).mockResolvedValue({bytes:new Uint8Array([1]), contentType:"image/webp", ext:"webp"});
+  vi.mocked(normalizeMarketplaceSquare).mockResolvedValue(null);
+  const res = await extraImagesPOST(jsonRequest("https://example.org/item.webp"),params);
+  expect(res.status).toBe(422);
+  expect(imageCreate).not.toHaveBeenCalled();
+});
+
+it("não publica o WebP original quando falha a normalização da foto própria", async () => {
+  const invalid = {bytes:new Uint8Array([1]), contentType:"image/webp", ext:"webp"};
+  vi.mocked(fetchImageBytes).mockResolvedValue(invalid);
+  vi.mocked(normalizeUploadedImage).mockResolvedValue(null);
+  const res = await ownImagesPOST(jsonRequest("https://example.org/item.webp"),params);
+  expect(res.status).toBe(422);
+  expect(productUpdate).not.toHaveBeenCalled();
 });

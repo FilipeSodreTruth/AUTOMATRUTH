@@ -241,6 +241,7 @@ beforeEach(() => {
 describe("createBlingPricePreview", () => {
   it("persiste pai e duas variacoes com o mesmo preco aprovado e validade exata", async () => {
     const preview = await createBlingPricePreview(previewInput());
+    expect(preview.items[0]).toMatchObject({ listingCode: "SKU-100" });
 
     expect(findBlingProductStore.mock.calls).toEqual([
       ["project-1", 100, 22],

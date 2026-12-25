@@ -158,7 +158,7 @@ export async function POST(request: Request) {
           }
         })
         .catch(() => {});
-      return NextResponse.json({ ok: false, productId, name: parent.originalName, error });
+      return NextResponse.json({ ok: false, productId, name: parent.originalName, error, unconfirmed: result.unconfirmed });
     }
 
     // Estoque (best-effort, nao derruba a exportacao). Com variacoes o saldo vai em
