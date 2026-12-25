@@ -1,7 +1,7 @@
-// Convencoes do repo que antes eram so texto (CLAUDE.md, PRODUCT.md, docs/rocks).
+// Convencoes do repo que antes eram so texto.
 // Catraca: DIVIDA lista o que ja violava a regra quando a trava nasceu. So pode
 // diminuir - corrigiu, baixe o numero; codigo novo nao entra na lista.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
 import ts from "typescript";
@@ -162,10 +162,37 @@ describe("dados", () => {
     }, "use confirmedCandidate() de lib/candidate-media.ts");
   });
 
+  it("gravar a planilha do produto nao apaga edicao simultanea", () => {
+    // rawSpreadsheetData e um JSON inteiro: ler, mudar um campo e regravar por id
+    // perde o que outro operador salvou no intervalo.
+    const regravaCego = (fonte: string) =>
+      [...fonte.matchAll(/\.productReview\.update\(\{[\s\S]{0,900}/g)].map((m) => m[0].split(/\n\s*\}\);/)[0]).filter((t) => t.includes("rawSpreadsheetData"));
+    catraca(codigo, regravaCego, {
+      "app/api/products/[id]/cost/route.ts": 1, "app/api/pricing/results/[id]/cost/route.ts": 1,
+      "lib/enrich-product.ts": 1, "lib/barcode-assignment.ts": 1, "lib/bling-import.ts": 1
+    }, "use updateMany com where { id, rawSpreadsheetData: <valor lido> } e trate count === 0");
+  });
+
   it("foto no Bling so sai pelo caminho que limpa imagensURL antes do update", () => {
     const permitidos = ["lib/bling-api-export.ts", "lib/bling-products.ts", "app/api/export/bling-api/route.ts"];
     catraca(codigo.filter((a) => !permitidos.includes(a)), linhas(/imagensURL|imagens\??\.externas/), {},
       "envie por upsertBlingProduct: o Bling ignora foto nova quando o campo ja tem imagem");
+  });
+});
+
+describe("texto para agentes", () => {
+  it("CLAUDE.md cabe em 1500 bytes: regra nova vira teste, tipo ou comentario ao lado do codigo", () => {
+    expect(Buffer.byteLength(ler("CLAUDE.md"))).toBeLessThanOrEqual(1500);
+  });
+
+  it("documento citado existe", () => {
+    const docs = ["CLAUDE.md", "README.md", "ROBO-IMAGENS.md", ".env.example", ...listar("docs", /\.md$/)];
+    const fontes = [...codigo, ...docs, ...listar("scripts", /\.(ts|mjs|cjs)$/), "prisma/schema.prisma", "middleware.ts"];
+    const mortos = fontes.flatMap((a) =>
+      [...ler(a).matchAll(/(?<![\w/:.-])(?:docs\/[\w./-]+|CLAUDE|HANDOFF|PRODUCT|README|ROBO-IMAGENS)\.md\b/g)]
+        .filter((m) => !existsSync(m[0])).map((m) => `${a}: ${m[0]}`));
+    // Citacoes ao historico no git, nao a arquivo do repo.
+    expect(mortos.filter((m) => !/^(README\.md|docs\/pendencias\.md): HANDOFF\.md$/.test(m))).toEqual([]);
   });
 });
 

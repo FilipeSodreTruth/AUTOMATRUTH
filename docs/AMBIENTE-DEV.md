@@ -44,60 +44,7 @@ E um banco de brinquedo: apagar ele nao machuca ninguem.
 
 Atencao: projeto Free pausa apos ~7 dias sem uso — e so clicar em "Restore project".
 
-## As travas (o que te impede de errar)
-
-| Trava | O que faz |
-|---|---|
-| `scripts/db-guard.cjs` | Roda antes de `npm run prisma:migrate` / `prisma:reset` e ABORTA se `DATABASE_URL`/`DIRECT_URL` apontar para a ref do banco de producao. |
-| Hook `.githooks/pre-push` | Bloqueia `git push` direto na main (instalado sozinho pelo `npm install`). Mudanca entra na main por Pull Request. |
-| CI (`.github/workflows/ci.yml`) | Todo PR precisa compilar (`tsc`) e passar nos testes antes de mergear. |
-| Ruleset no GitHub | Protecao server-side da main (exige PR + CI verde, bloqueia force-push). Precisa ser ativada pelo dono do repo — ver abaixo. |
-
-**Use sempre os scripts npm** (`npm run prisma:migrate`), nao `npx prisma migrate dev`
-direto — o guard so roda nos scripts npm.
-
-## Protecao da main no GitHub (acao do dono do repo)
-
-O dono (admin) ativa a protecao server-side rodando UMA vez, autenticado no `gh`:
-
-```bash
-gh api repos/FilipeSodreTruth/AUTOMATRUTH/rulesets -X POST --input - <<'EOF'
-{
-  "name": "protecao-main",
-  "target": "branch",
-  "enforcement": "active",
-  "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
-  "rules": [
-    { "type": "deletion" },
-    { "type": "non_fast_forward" },
-    { "type": "pull_request", "parameters": {
-        "required_approving_review_count": 0,
-        "dismiss_stale_reviews_on_push": false,
-        "require_code_owner_review": false,
-        "require_last_push_approval": false,
-        "required_review_thread_resolution": false
-      } },
-    { "type": "required_status_checks", "parameters": {
-        "strict_required_status_checks_policy": false,
-        "required_status_checks": [ { "context": "typecheck-e-testes" } ]
-      } }
-  ]
-}
-EOF
-```
-
-Ou pelo site: repo -> Settings -> Rules -> Rulesets -> New branch ruleset, alvo `main`,
-marcando: Restrict deletions, Block force pushes, Require a pull request before merging
-(0 aprovacoes), Require status checks to pass (check `typecheck-e-testes`).
-
-Com isso, mesmo quem tem push nao consegue commitar direto na main nem mergear PR
-com build quebrado. Quando o time crescer, suba para 1 aprovacao obrigatoria.
-
 ## Migrations em producao
 
-Ninguem roda migration "na mao" em producao. O fluxo e:
-
-1. Dev cria a migration localmente (`npm run prisma:migrate`) contra o banco de dev.
-2. A migration entra na main por PR (com CI verde).
-3. O deploy no EasyPanel roda `prisma migrate deploy` — o unico comando de migration
-   que pode tocar producao, e so aplica migrations ja commitadas (nunca apaga banco).
+O container nao roda migration no boot. A migration entra na main por PR e o dono roda
+`npx prisma migrate deploy` uma vez, antes de implantar o codigo que depende dela.
