@@ -7,12 +7,15 @@ const nextConfig: NextConfig = {
     middlewareClientMaxBodySize: "50mb"
   },
   output: "standalone",
+  outputFileTracingIncludes: {
+    "/api/pre-venda/catalogo": ["./node_modules/pdfjs-dist/standard_fonts/*"]
+  },
   outputFileTracingRoot: process.cwd(),
   // satori/resvg/sharp tem binario NATIVO (.node). Antes so o worker de imagens
   // os usava (fora do webpack), mas a tabela de medidas do conjunto roupa e
   // desenhada dentro de uma rota do Next - sem isto o build quebra com
   // "Module parse failed: Unexpected character" no .node do resvg.
-  serverExternalPackages: ["@resvg/resvg-js", "satori", "sharp"],
+  serverExternalPackages: ["@resvg/resvg-js", "satori", "sharp", "@napi-rs/canvas"],
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "**" },

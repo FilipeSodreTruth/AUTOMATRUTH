@@ -41,7 +41,26 @@ export function PricingMarketplaceTabs({
   );
 }
 
-export function MarketplaceLogo({ marketplace }: { marketplace: PricingMarketplace }) {
+export function MarketplaceLogo({ marketplace }: { marketplace: PricingMarketplace | "amazon" }) {
+  if (marketplace === "amazon") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0">
+        <rect width="24" height="24" rx="6" fill="var(--meeting-amazon)" />
+        <path
+          fill="white"
+          fillRule="evenodd"
+          d="M7 7c.2-4.1 9.5-5 9.5.6v5c0 .8.5 1.5 1 2l-2.2 1.6-1.4-1.6C10.7 18 6 16 6 12.7c0-3.5 3.6-4.5 7.4-4.5v-.6c0-2.3-3.1-2.3-3.6 0zm6.4 2.9c-2.4 0-4.2.8-4.2 2.6 0 2.5 4.2 2.2 4.2-1.6z"
+        />
+        <path
+          fill="none"
+          stroke="var(--meeting-amazon-arrow)"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          d="M4 17q7 5.5 15 .4M17 17l3-.4-.7 2.6"
+        />
+      </svg>
+    );
+  }
   if (marketplace === "mercado_livre") {
     return (
       // eslint-disable-next-line @next/next/no-img-element

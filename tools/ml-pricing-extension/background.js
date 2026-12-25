@@ -1,9 +1,39 @@
 const OPPORTUNITY_TRUSTED_ORIGIN = "__TRUTH_OPPORTUNITY_TRUSTED_ORIGIN__";
 const OPPORTUNITY_LOCK_KEY = "truthOpportunityActiveLock";
+const catalogReads = new Map();
 let opportunityMutex = Promise.resolve();
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message) return false;
+
+  if (message.type === "truth-catalog-search" || message.type === "truth-catalog-stop") {
+    if (!meetingSender(sender) || !safeId(message.requestId)) return false;
+    const sourceId = sender.tab.id;
+    const current = catalogReads.get(sourceId);
+    if (message.type === "truth-catalog-stop") {
+      if (current?.requestId === message.requestId) current.cancelled = true;
+      sendResponse({ok:true});
+      return false;
+    }
+    if (!validMlSearchUrl(message.searchUrl) || (current && !current.cancelled)) return false;
+    const token = {requestId:message.requestId, cancelled:false};
+    catalogReads.set(sourceId, token);
+    searchMeetingOffers(message.searchUrl,sourceId,token)
+      .catch(() => ({ok:false}))
+      .then(result => {
+        if (catalogReads.get(sourceId) === token) catalogReads.delete(sourceId);
+        sendResponse(result);
+      });
+    return true;
+  }
+
+  if (message.type === "truth-meeting-search") {
+    if (!meetingSender(sender) || !validMlSearchUrl(message.searchUrl)) return false;
+    searchMeetingOffers(message.searchUrl, sender.tab.id)
+      .then(sendResponse)
+      .catch(() => sendResponse({ ok: false, error: "Não foi possível ler a busca. Confira a aba do Mercado Livre." }));
+    return true;
+  }
 
   if (message.type === "truth-opportunity-register") {
     const registration = opportunityRegistration(message, sender);
@@ -408,4 +438,77 @@ function sameOpportunityLease(current, expected) {
 
 function opportunityFailure(error) {
   return { ok: false, error };
+}
+
+// Uma requisição fica vinculada às duas abas, sem token no link ou estado global de captura.
+function meetingSender(sender) {
+  if (sender?.id !== chrome.runtime.id || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id)) return false;
+  try {
+    const url = new URL(sender.url);
+    const local = /^http:\/\/(localhost|127\.0\.0\.1):300[01]$/;
+    const dev = local.test(OPPORTUNITY_TRUSTED_ORIGIN) || OPPORTUNITY_TRUSTED_ORIGIN.startsWith("__");
+    return url.origin === sender.origin && /^\/pre-venda\/?$/.test(url.pathname) &&
+      (url.origin === OPPORTUNITY_TRUSTED_ORIGIN || (dev && local.test(url.origin)));
+  } catch {
+    return false;
+  }
+}
+
+// O ML normaliza a caixa e os acentos da busca depois de carregar a lista.
+function sameMeetingSearch(current, expected) {
+  if (!validMlSearchUrl(current)) return false;
+  try {
+    const term = url => decodeURIComponent(new URL(url).pathname).normalize("NFC").toLowerCase().replace(/\/+$/, "");
+    return term(current) === term(expected);
+  } catch {
+    return false;
+  }
+}
+
+async function searchMeetingOffers(searchUrl, sourceId, batch) {
+  const tab = await chrome.tabs.create({ url: searchUrl, active: !batch, openerTabId: sourceId });
+  let activated = false;
+  try {
+    const until = Date.now() + 45000;
+    let cards = [];
+    while (!batch?.cancelled && Date.now() < until) {
+      // Durante carregamento ou redirecionamento o content script ainda não está disponível.
+      const reply = await chrome.tabs.sendMessage(tab.id, { type: "truth-meeting-read", searchUrl }, { frameId: 0 })
+        .catch(() => null);
+      if (reply?.blocked) return {ok:false, blocked:true, error:"O Mercado Livre limitou a busca. Confira o acesso antes de tentar novamente."};
+      if (reply?.differentSearch) break;
+      if (reply?.cards?.length) {
+        cards = reply.cards;
+        break;
+      }
+      // Em alguns perfis o ML só renderiza os anúncios com a aba visível.
+      // Nunca mudar o foco se o vendedor saiu da pré-venda.
+      if (batch && !activated && !batch.cancelled && Date.now() >= until - 39000) {
+        const source = await chrome.tabs.get(sourceId).catch(() => null);
+        const current = await chrome.tabs.get(tab.id).catch(() => null);
+        if (!source || !current) break;
+        if (source.active && !current.active && sameMeetingSearch(current.pendingUrl || current.url, searchUrl)) {
+          await chrome.tabs.update(tab.id, {active:true});
+          activated = true;
+        }
+      }
+      await new Promise(resolve => setTimeout(resolve, 400));
+      if (!(await chrome.tabs.get(tab.id).catch(() => null))) break;
+    }
+    if (!cards.length) return { ok: false, error: "Nenhum anúncio lido. Confira a busca no Mercado Livre ou informe o preço." };
+    // Não tomar o foco se o vendedor já tiver ido para outra aba.
+    if (!batch && (await chrome.tabs.get(tab.id).catch(() => null))?.active) {
+      await chrome.tabs.update(sourceId, {active: true}).catch(() => null);
+    }
+    return { ok: true, cards };
+  } finally {
+    if (batch) {
+      // Preservar a aba se o usuário a escolheu ou mudou de página.
+      const current = await chrome.tabs.get(tab.id).catch(() => null);
+      if (current && sameMeetingSearch(current.pendingUrl || current.url, searchUrl)) {
+        if (activated && current.active) await chrome.tabs.update(sourceId, {active:true}).catch(() => null);
+        if (!current.active || activated) await chrome.tabs.remove(tab.id).catch(() => {});
+      }
+    }
+  }
 }

@@ -1068,7 +1068,7 @@ it("declara a versao exata do modo de oportunidades", () => {
   expect(contentSource).toContain("tmOpportunityInit");
   expect(contentSource).toContain("truth-opportunity-submit");
   expect(backgroundSource).toContain('message.type === "truth-opportunity-submit"');
-  expect(manifest.version).toBe("2.2.0");
+  expect(manifest.version).toBe("2.3.0");
   expect(manifest.host_permissions).toEqual(expect.arrayContaining([
     "http://localhost:3000/*",
     "http://127.0.0.1:3000/*"

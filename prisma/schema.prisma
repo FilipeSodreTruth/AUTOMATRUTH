@@ -9,6 +9,7 @@ datasource db {
 }
 
 model User {
+  salesMeetings SalesMeeting[]
   assistantConversations AssistantConversation[]
   assistantMessages AssistantMessage[]
   assistantComparisons AssistantComparison[]
@@ -37,6 +38,7 @@ model User {
 // fica no banco - so o nome da env (ex.: "TEAM_1_KEY"). O limite de imagens por
 // minuto da OpenAI e por CONTA: duas chaves da mesma conta nao aceleram nada.
 model Team {
+  salesMeetings SalesMeeting[]
   id           String   @id @default(cuid())
   name         String
   keyEnvVar    String
@@ -1530,4 +1532,21 @@ model AssistantModelCall {
  @@index([projectId,day])
  @@index([turnId])
  @@index([startedAt])
+}
+
+// Cópias compartilhadas explicitamente. Retomar nunca altera a versão original.
+model SalesMeeting {
+  id        String   @id @default(cuid())
+  teamId    String
+  authorId  String
+  client    String
+  cnpj      String
+  total     Int
+  payload   String
+  createdAt DateTime @default(now())
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, createdAt])
+  @@index([authorId])
 }

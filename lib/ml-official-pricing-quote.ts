@@ -41,6 +41,8 @@ export type OfficialMlScenarioQuote = {
   listingTypeId: ListingTypeId;
   buyerFreeShipping: boolean;
   mandatoryFreeShipping: boolean;
+  explicitMandatoryFreeShipping?: boolean;
+  freeShippingByMeli?: boolean;
   saleFeeAmount: number | null;
   percentageFee: number | null;
   fixedFeeAmount: number | null;
@@ -63,6 +65,8 @@ export type OfficialMlScenarioQuoteInput = {
   dimensions: MlPackageDimensions;
   sellerReputation: UiSellerReputation;
   condition?: string;
+  // Identificador da conta autenticada, fornecido pelo servidor na pré-venda.
+  referenceUserId?: string;
   // Cotacao de frete reaproveitada de uma rodada anterior (dimensoes iguais,
   // <24h) - pula a chamada shipping_options/free e so recota a taxa.
   pinnedShipping?: ShippingQuote | null;
@@ -81,6 +85,8 @@ type ShippingQuote = {
   shippingDiscountType: string | null;
   shippingPromotedAmount: number | null;
   mandatoryFreeShipping: boolean;
+  explicitMandatoryFreeShipping?: boolean;
+  freeShippingByMeli?: boolean;
 };
 
 const feeCache = new Map<string, CacheEntry<FeeQuote>>();
@@ -127,7 +133,7 @@ export function clearOfficialMlQuoteCache() {
 export async function quoteOfficialMlScenario(
   input: OfficialMlScenarioQuoteInput
 ): Promise<OfficialMlScenarioQuote> {
-  const userId = technicalUserId();
+  const userId = input.referenceUserId || technicalUserId();
   const condition = input.condition || "new";
   const dimensions = `${input.dimensions.heightCm}x${input.dimensions.widthCm}x${input.dimensions.lengthCm},${input.dimensions.weightG}`;
   const shippingPath = `/users/${userId}/shipping_options/free`;
@@ -145,7 +151,7 @@ export async function quoteOfficialMlScenario(
     seller_type: ML_NEUTRAL_SELLER_CONTEXT.sellerType,
     condition
   };
-  const shippingKey = JSON.stringify(shippingQuery);
+  const shippingKey = JSON.stringify([userId, shippingQuery]);
   let shippingQuote = input.pinnedShipping ?? cacheValue(shippingCache, shippingKey);
   const shippingFromCache = shippingQuote !== null;
   let shippingReadyForFee = shippingFromCache;
@@ -158,8 +164,7 @@ export async function quoteOfficialMlScenario(
         const coverage = response.body?.coverage?.all_country;
         if (coverage) {
           const discount = coverage.discount || {};
-          const mandatoryFreeShipping =
-            discount.type === "mandatory" ||
+          const explicitMandatoryFreeShipping =
             coverage.mandatory_free_shipping === true ||
             response.body?.mandatory_free_shipping === true;
           const promotedAmount = finiteNumber(discount.promoted_amount);
@@ -171,7 +176,9 @@ export async function quoteOfficialMlScenario(
             shippingDiscountType:
               typeof discount.type === "string" ? discount.type : null,
             shippingPromotedAmount: promotedAmount,
-            mandatoryFreeShipping
+            freeShippingByMeli: coverage.free_shipping_by_meli === true,
+            explicitMandatoryFreeShipping,
+            mandatoryFreeShipping: explicitMandatoryFreeShipping || discount.type === "mandatory"
           };
           if (shippingQuote.billableWeightG === null) {
             missingContext.push(`${shippingPath}: billable_weight ausente ou invalido`);

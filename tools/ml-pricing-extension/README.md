@@ -2,6 +2,14 @@
 
 Extensao local para capturar conteudo de produtos para o app: a **secao de qualquer site** (produtos sem anuncio no Mercado Livre), os resultados de busca do ML para precificacao, e as descricoes de anuncios do ML para a curadoria.
 
+## Pré-venda sem projeto (v2.3.0)
+
+Em **Pré-venda → Catálogo → Pesquisar concorrentes**, uma ação inicia até 100 buscas em sequência, em abas temporárias. Se o ML demorar para exibir os anúncios, a aba pode aparecer brevemente e retornar à pré-venda. A extensão envia ao Mercado Livre apenas o termo de cada busca. O simulador seleciona até seis anúncios semelhantes por produto e cota o preço médio quando encontra pelo menos dois. Abra o produto para conferir a seleção. A busca para após duas falhas seguidas. Use **Retomar pendentes** para tentar novamente.
+
+Em **Pré-venda → Concorrência**, clique em **Importar anúncios**. A extensão abre a busca no Mercado Livre, lê até 30 ofertas com preço e retorna à reunião. Confira o modelo, a quantidade, eventuais cupons e o frete antes de usar **Incluir**. A margem aparece assim que o Mercado Livre responde à cotação daquele preço.
+
+A extensão usa o nome do produto na busca e devolve título, preço, foto disponível e link diretamente à aba da reunião. A pré-venda não precisa de token na URL nem de um clique extra na loja. Se a leitura falhar, confira a aba de busca ou informe um preço à mão. Após atualizar a extensão, recarregue também a página de pré-venda.
+
 ## Pesquisa publica de oportunidades (v2.2.0)
 
 O app abre de 3 a 5 consultas planejadas, uma por vez. A extensao registra apenas os cards visiveis na pagina (titulo, preco, posicao, permalink e selos observados), envia cada pagina ao callback confiavel e so entao abre a proxima consulta. O fluxo pode retomar apos um reload. Uma falha do callback libera somente `inFlight` e preserva o lock e o estado no mesmo indice para retry; o estado e removido depois de concluir todas as consultas. Iniciar outro fluxo substitui o anterior.
@@ -10,11 +18,11 @@ Esta captura nao consulta JSON oculto nem APIs do Mercado Livre e nao declara ve
 
 O pacote baixado pelo app recebe uma unica origem confiavel baseada em `APP_BASE_URL`. O codigo-fonte cru permanece fechado para callbacks de oportunidade ate ser empacotado pelo app.
 
-### Operar a v2.2.0 no piloto
+### Operar a v2.3.0 no piloto
 
 1. Baixe o pacote autenticado pelo app em `/api/extension/download`; nao distribua a pasta fonte nem edite a origem confiavel manualmente.
 2. Descompacte o arquivo, abra `chrome://extensions`, ative o modo do desenvolvedor e use `Carregar sem compactacao` na pasta `truth-capture-extension`.
-3. Confira se a versao exibida e `2.2.0`. Depois de um novo download, substitua a pasta e clique explicitamente em `Recarregar`; uma aba ja aberta pode continuar executando o codigo anterior ate ser recarregada.
+3. Confira se a versao exibida e `2.3.0`. Depois de um novo download, substitua a pasta e clique explicitamente em `Recarregar`; uma aba ja aberta pode continuar executando o codigo anterior ate ser recarregada.
 4. Em cada item de `/oportunidades`, use `Abrir captura`. A extensao percorre as 3 a 5 consultas planejadas e so avanca depois de o callback confiavel aceitar a pagina atual.
 5. Volte ao app e revise os cards. Todo comparavel, inclusive o inicialmente auto-incluido, precisa de decisao humana e motivo antes de `Concluir análise`.
 
