@@ -15,10 +15,6 @@ for (const file of [
   "scripts/base-conhecimento-resumo.md", "scripts/arquivo-6-copy-visual.md",
   "scripts/instalar-robo-mac.sh",
   "scripts/robo-fotos-launcher.command",
-  "tools/ml-pricing-extension/manifest.json",
-  "tools/ml-pricing-extension/background.js",
-  "tools/ml-pricing-extension/content.js",
-  "tools/ml-pricing-extension/README.md",
 ]) {
   assert(await access(resolve(root, file)).then(() => true, () => false), `Arquivo de runtime ausente: ${file}`);
 }

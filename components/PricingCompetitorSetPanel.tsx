@@ -4,16 +4,13 @@ import {
   CircleMinus,
   ExternalLink,
   Loader2,
-  Plus,
-  RefreshCw,
   RotateCcw
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { Chip, Panel } from "@/components/hud";
 import { Button } from "@/components/ui";
 import { money, shortDate } from "@/lib/utils";
-import { subscribeToCompetitorWorkflowReturn } from "@/lib/pricing-competitor-panel-refresh";
 
 export type PricingCompetitorSelectionData = {
   id: string;
@@ -59,8 +56,6 @@ export function PricingCompetitorSetPanel({
   const [competitorSet, setCompetitorSet] = useState(initialSet);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [awaitingWorkflow, setAwaitingWorkflow] = useState<"select" | "refresh" | null>(null);
-  const workflowVersion = useRef<string | null>(null);
 
   const applySet = useCallback((nextSet: PricingCompetitorSetData) => {
     setCompetitorSet(nextSet);
@@ -74,48 +69,8 @@ export function PricingCompetitorSetPanel({
     const nextSet = await response.json();
     if (!response.ok) throw new Error(nextSet.error || "Nao foi possivel recarregar o conjunto.");
     applySet(nextSet);
-    if (nextSet.version !== workflowVersion.current) setAwaitingWorkflow(null);
     return nextSet as PricingCompetitorSetData;
   }, [applySet, productId]);
-
-  useEffect(() => {
-    if (!awaitingWorkflow) return;
-    return subscribeToCompetitorWorkflowReturn({
-      windowTarget: window,
-      documentTarget: document,
-      getVisibilityState: () => document.visibilityState,
-      onReturn: async () => {
-        try {
-          await reloadSet();
-        } catch (caught) {
-          setError(caught instanceof Error ? caught.message : "Nao foi possivel recarregar o conjunto.");
-        }
-      }
-    });
-  }, [awaitingWorkflow, reloadSet]);
-
-  async function openExtension(mode: "select" | "refresh") {
-    setBusyAction(mode);
-    setError("");
-    try {
-      const response = await fetch(`/api/products/${encodeURIComponent(productId)}/ml-competitors/session`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mode })
-      });
-      const data = await response.json();
-      if (!response.ok || !data.searchUrl) {
-        throw new Error(data.error || "Nao foi possivel abrir o Mercado Livre.");
-      }
-      workflowVersion.current = competitorSet.version;
-      setAwaitingWorkflow(mode);
-      window.open(data.searchUrl, "_blank", "noopener,noreferrer");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Nao foi possivel abrir o Mercado Livre.");
-    } finally {
-      setBusyAction(null);
-    }
-  }
 
   async function toggleSelection(selectionId: string, isActive: boolean) {
     setBusyAction(selectionId);
@@ -156,27 +111,6 @@ export function PricingCompetitorSetPanel({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {competitorSet.activeCount > 0 && (
-            <Button
-              variant="secondary"
-              className="min-w-[148px] flex-1 px-3 sm:flex-none"
-              disabled={busyAction !== null}
-              onClick={() => openExtension("refresh")}
-            >
-              {busyAction === "refresh" ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
-              Atualizar cotações
-            </Button>
-          )}
-          <Button
-            className="min-w-[210px] flex-1 px-3 sm:flex-none"
-            disabled={busyAction !== null}
-            onClick={() => openExtension("select")}
-          >
-            {busyAction === "select" ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
-            Vincular concorrentes no ML
-          </Button>
-        </div>
       </div>
 
       {error && (

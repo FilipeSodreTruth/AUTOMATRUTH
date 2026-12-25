@@ -24,12 +24,12 @@ export function MeetingSearch({
     const root = document.documentElement;
     const detect = () =>
       setExtension(
-        root.dataset.truthMeeting === "2" ? "ready" : root.dataset.truthCapture ? "old" : "absent"
+        root.dataset.truthVendas ? "ready" : root.dataset.truthCapture ? "old" : "absent"
       );
     const observer = new MutationObserver(detect);
     observer.observe(root, {
       attributes: true,
-      attributeFilter: ["data-truth-capture", "data-truth-meeting"]
+      attributeFilter: ["data-truth-capture", "data-truth-vendas"]
     });
     detect();
     return () => observer.disconnect();
@@ -42,7 +42,7 @@ export function MeetingSearch({
       if (
         event.source !== window ||
         event.origin !== location.origin ||
-        data?.type !== "truth-meeting-result" ||
+        data?.type !== "truth-vendas-result" ||
         data.requestId !== flow
       )
         return;
@@ -71,7 +71,7 @@ export function MeetingSearch({
       "Lendo os anúncios do Mercado Livre… Você voltará à comparação assim que os preços carregarem."
     );
     setFlow(requestId);
-    window.postMessage({ type: "truth-meeting-search", searchUrl: url, requestId }, location.origin);
+    window.postMessage({ type: "truth-vendas-search", searchUrl: url, requestId }, location.origin);
   }
 
   return (
@@ -100,10 +100,10 @@ export function MeetingSearch({
             <Search size={14} /> Importar anúncios
           </Button>
         ) : (
-          <a href="/api/extension/download" className="underline">
+          <a href="#extensao-vendas" onClick={() => document.getElementById("extensao-vendas")?.setAttribute("open", "")} className="underline">
             {extension === "old"
-              ? "Atualize a extensão e recarregue a página"
-              : "Extensão opcional para Chrome"}
+              ? "Trocar a Truth Capture pela Truth Vendas"
+              : "Instalar a Truth Vendas no Chrome"}
           </a>
         )}
       </div>

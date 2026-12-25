@@ -47,7 +47,7 @@ describe("interface administrativa de oportunidades", () => {
     expect(workbench).toContain("Manifesto da amostra de 30");
     expect(workbench).toContain("Fotos confirmadas");
     expect(ui).toContain("Executar pesquisa");
-    expect(ui).toContain("Abrir captura");
+    expect(ui).not.toContain("Abrir captura");
     expect(ui).toContain("Revisar comparáveis");
     expect(ui).toContain("Dados brutos");
   });

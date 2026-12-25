@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
-vi.mock("@/lib/auth-token", () => ({ verifyToken: vi.fn() }));
 
 const {
   competitorSetFindUnique,
@@ -50,10 +49,6 @@ import {
   GET,
   PATCH
 } from "@/app/api/products/[id]/ml-competitors/route";
-import {
-  POST as REFRESH_POST
-} from "@/app/api/products/[id]/ml-competitors/browser-refresh/route";
-import { verifyToken } from "@/lib/auth-token";
 import {
   resolvePricingRoot
 } from "@/lib/pricing-competitor-set";
@@ -122,18 +117,6 @@ const competitorSet = {
   ]
 };
 const routeContext = { params: Promise.resolve({ id: "child" }) };
-const refreshContext = { params: Promise.resolve({ id: "parent" }) };
-const future = Math.floor(Date.now() / 1000) + 600;
-const scopedToken = {
-  scope: "extension_pricing_competitors",
-  competitorMode: "refresh",
-  sub: "u1",
-  projectId: "p1",
-  productReviewId: "parent",
-  flowId: "f1",
-  exp: future
-};
-
 function jsonRequest(
   url: string,
   method: "PATCH" | "POST",
@@ -149,7 +132,6 @@ function jsonRequest(
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
   vi.mocked(ensureProjectAccess).mockReset();
-  vi.mocked(verifyToken).mockReset();
   vi.mocked(resolvePricingRoot).mockReset();
   productFindUnique.mockReset();
   competitorSetFindUnique.mockReset();
@@ -162,7 +144,6 @@ beforeEach(() => {
 
   vi.mocked(getSessionUser).mockResolvedValue(user as any);
   vi.mocked(ensureProjectAccess).mockResolvedValue(true);
-  vi.mocked(verifyToken).mockResolvedValue(scopedToken as any);
   vi.mocked(resolvePricingRoot).mockResolvedValue(root as any);
   productFindUnique.mockResolvedValue(child);
   userFindUnique.mockResolvedValue(user);
@@ -283,260 +264,5 @@ describe("PATCH /api/products/[id]/ml-competitors", () => {
 
     expect(response.status).toBe(400);
     expect(selectionUpdateMany).not.toHaveBeenCalled();
-  });
-});
-
-describe("POST /api/products/[id]/ml-competitors/browser-refresh", () => {
-  function refreshRequest(
-    body: Record<string, unknown>,
-    token = "scoped-token"
-  ) {
-    return jsonRequest(
-      `http://localhost/api/products/parent/ml-competitors/browser-refresh?token=${token}`,
-      "POST",
-      body
-    );
-  }
-
-  it("rejeita token de outro flow sem consultar a selecao", async () => {
-    vi.mocked(verifyToken).mockResolvedValue({ ...scopedToken, flowId: "outro-flow" } as any);
-
-    const response = await REFRESH_POST(
-      refreshRequest({
-        flowId: "f1",
-        mlItemId: "MLB1",
-        price: 99.9,
-        available: true,
-        captureStatus: "updated",
-        rawData: "{}"
-      }),
-      refreshContext
-    );
-
-    expect(response.status).toBe(403);
-    expect(selectionFindFirst).not.toHaveBeenCalled();
-    expect(selectionUpdateMany).not.toHaveBeenCalled();
-  });
-
-  it("rejeita token de selecao no callback de refresh", async () => {
-    vi.mocked(verifyToken).mockResolvedValue({ ...scopedToken, competitorMode: "select" } as any);
-
-    const response = await REFRESH_POST(
-      refreshRequest({
-        flowId: "f1",
-        mlItemId: "MLB1",
-        price: 99.9,
-        available: true,
-        captureStatus: "updated",
-        rawData: "{}"
-      }, "select-token"),
-      refreshContext
-    );
-
-    expect(response.status).toBe(401);
-    expect(selectionFindFirst).not.toHaveBeenCalled();
-    expect(selectionUpdateMany).not.toHaveBeenCalled();
-  });
-
-  it("rejeita estado de captura inconsistente antes de alterar dados", async () => {
-    const response = await REFRESH_POST(
-      refreshRequest({
-        flowId: "f1",
-        mlItemId: "MLB1",
-        price: null,
-        available: false,
-        captureStatus: "updated",
-        rawData: "{}"
-      }),
-      refreshContext
-    );
-
-    expect(response.status).toBe(400);
-    expect(productFindUnique).not.toHaveBeenCalled();
-    expect(selectionUpdateMany).not.toHaveBeenCalled();
-  });
-
-  it("registra resultado intermediario sem ativar o conjunto inteiro", async () => {
-    productFindUnique.mockResolvedValue({ ...root, project: child.project });
-
-    const response = await REFRESH_POST(
-      refreshRequest({
-        flowId: "f1",
-        mlItemId: "MLB1",
-        price: 99.9,
-        available: true,
-        captureStatus: "updated",
-        rawData: "{\"source\":\"pdp\"}"
-      }),
-      refreshContext
-    );
-    const body = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(body).toMatchObject({
-      ok: true,
-      rootProductId: "parent",
-      mlItemId: "MLB1",
-      status: "updated",
-      completed: false
-    });
-    expect(selectionFindFirst).toHaveBeenCalledWith({
-      where: {
-        mlItemId: "MLB1",
-        refreshFlowId: "f1",
-        competitorSet: {
-          rootProductReviewId: "parent",
-          refreshFlowId: "f1"
-        }
-      },
-      select: expect.any(Object)
-    });
-    expect(selectionUpdateMany).toHaveBeenCalledWith({
-      where: {
-        id: "selection-1",
-        refreshFlowId: "f1",
-        OR: [
-          { lastRefreshFlowId: null },
-          { lastRefreshFlowId: { not: "f1" } }
-        ]
-      },
-      data: {
-        lastCapturedAt: expect.any(Date),
-        lastCapturedPrice: 99.9,
-        lastCaptureStatus: "updated",
-        lastRefreshFlowId: "f1",
-        rawData: "{\"source\":\"pdp\"}"
-      }
-    });
-    expect(competitorSetUpdate).toHaveBeenCalledWith({
-      where: { id: "set-1", refreshFlowId: "f1" },
-      data: { refreshCompletedCount: { increment: 1 } }
-    });
-    expect(competitorSetUpdate).not.toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ status: "active" })
-    }));
-  });
-
-  it("ativa o conjunto somente quando o ultimo resultado do fluxo chega", async () => {
-    productFindUnique.mockResolvedValue({ ...root, project: child.project });
-    competitorSetUpdate
-      .mockResolvedValueOnce({ ...competitorSet, status: "refreshing", refreshCompletedCount: 2 })
-      .mockResolvedValueOnce({ ...competitorSet, status: "active", refreshCompletedCount: 2 });
-
-    const response = await REFRESH_POST(
-      refreshRequest({
-        flowId: "f1",
-        mlItemId: "MLB1",
-        price: 99.9,
-        available: true,
-        captureStatus: "updated",
-        rawData: "{}"
-      }),
-      refreshContext
-    );
-    const body = await response.json();
-
-    expect(body.completed).toBe(true);
-    expect(selectionCount).toHaveBeenCalledWith({
-      where: {
-        competitorSetId: "set-1",
-        isActive: true,
-        lastCapturedPrice: { gt: 0 },
-        lastCaptureStatus: "updated",
-        lastRefreshFlowId: "f1"
-      }
-    });
-    expect(competitorSetUpdate).toHaveBeenLastCalledWith({
-      where: { id: "set-1", refreshFlowId: "f1" },
-      data: {
-        status: "active",
-        lastRefreshedAt: expect.any(Date)
-      }
-    });
-  });
-
-  it("limpa o preco anterior quando o anuncio fica indisponivel", async () => {
-    productFindUnique.mockResolvedValue({ ...root, project: child.project });
-
-    const response = await REFRESH_POST(
-      refreshRequest({
-        flowId: "f1",
-        mlItemId: "MLB1",
-        price: null,
-        available: false,
-        captureStatus: "unavailable",
-        rawData: "{\"source\":\"pdp\"}"
-      }),
-      refreshContext
-    );
-
-    expect(response.status).toBe(200);
-    expect(selectionUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({
-        lastCapturedPrice: null,
-        lastCaptureStatus: "unavailable",
-        lastRefreshFlowId: "f1"
-      })
-    }));
-  });
-
-  it("preserva o preco anterior quando a captura falha sem confirmar indisponibilidade", async () => {
-    productFindUnique.mockResolvedValue({ ...root, project: child.project });
-
-    const response = await REFRESH_POST(
-      refreshRequest({
-        flowId: "f1",
-        mlItemId: "MLB1",
-        price: null,
-        available: false,
-        captureStatus: "capture_failed",
-        rawData: "{\"reason\":\"price_not_found\"}"
-      }),
-      refreshContext
-    );
-
-    expect(response.status).toBe(200);
-    expect(selectionUpdateMany).toHaveBeenCalledWith({
-      where: expect.objectContaining({ id: "selection-1" }),
-      data: {
-        lastCapturedAt: expect.any(Date),
-        lastCaptureStatus: "capture_failed",
-        lastRefreshFlowId: "f1",
-        rawData: "{\"reason\":\"price_not_found\"}"
-      }
-    });
-    expect(competitorSetUpdate).not.toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ status: "stale" })
-    }));
-  });
-
-  it("preserva o preco quando a identidade carregada diverge do MLB selecionado", async () => {
-    productFindUnique.mockResolvedValue({ ...root, project: child.project });
-
-    const response = await REFRESH_POST(
-      refreshRequest({
-        flowId: "f1",
-        mlItemId: "MLB1",
-        price: null,
-        available: false,
-        captureStatus: "identity_mismatch",
-        rawData: "{\"actualMlItemId\":\"MLB999\"}"
-      }),
-      refreshContext
-    );
-
-    expect(response.status).toBe(200);
-    expect(selectionUpdateMany).toHaveBeenCalledWith({
-      where: expect.objectContaining({ id: "selection-1" }),
-      data: {
-        lastCapturedAt: expect.any(Date),
-        lastCaptureStatus: "identity_mismatch",
-        lastRefreshFlowId: "f1",
-        rawData: "{\"actualMlItemId\":\"MLB999\"}"
-      }
-    });
-    expect(competitorSetUpdate).not.toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ status: "stale" })
-    }));
   });
 });

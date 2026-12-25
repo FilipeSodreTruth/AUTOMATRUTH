@@ -41,7 +41,6 @@ import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
 import { TikTokPricingPanel } from "@/components/TikTokPricingPanel";
 import { buildPricingCardItems, resolveManualPricesPayload, type AguardandoCardProduct } from "@/lib/pricing-cards";
 import { PricingCompetitorSetQueue } from "@/components/PricingCompetitorSetQueue";
-import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { PricingImportForm } from "@/components/PricingImportForm";
 import { getCurrentProject } from "@/lib/project-context";
 import { toCompetitorSummary } from "@/lib/pricing-competitor-view";
@@ -168,14 +167,6 @@ describe("fila de concorrentes da pagina de precificacao", () => {
     expect(order).not.toContain(PricingCompetitorSetQueue);
   });
 
-  it("exibe o acesso de instalacao da extensao apenas com projeto aberto", async () => {
-    const withProject = await PricingPage({ searchParams: Promise.resolve({}) });
-    expect(componentOrder(withProject)).toContain(PricingExtensionInstall);
-
-    vi.mocked(getCurrentProject).mockResolvedValue(null);
-    const withoutProject = await PricingPage({ searchParams: Promise.resolve({}) });
-    expect(componentOrder(withoutProject)).not.toContain(PricingExtensionInstall);
-  });
 
   it("consulta pais explicitos e relationType nulo, excluindo somente variation", async () => {
     await PricingPage({ searchParams: Promise.resolve({}) });

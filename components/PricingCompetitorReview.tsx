@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, ExternalLink, RotateCcw, Search, X } from "lucide-react";
+import { Check, ExternalLink, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui";
 import { Chip } from "@/components/hud";
 import { money } from "@/lib/utils";
@@ -45,8 +45,6 @@ export function PricingCompetitorReview({
     saveSelectionIds(selectionStorageKey, [...selected]);
   }, [selectionStorageKey, selected]);
   const [loading, setLoading] = useState(false);
-  const [browserLoading, setBrowserLoading] = useState(false);
-  const [browserError, setBrowserError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
 
   function toggle(id: string) {
@@ -76,49 +74,6 @@ export function PricingCompetitorReview({
     window.location.reload();
   }
 
-  async function searchInBrowser() {
-    setBrowserLoading(true);
-    setBrowserError(null);
-    try {
-      const url = `https://api.mercadolibre.com/sites/MLB/search?q=${encodeURIComponent(productName)}&limit=20`;
-      const response = await fetch(url, { headers: { accept: "application/json" } });
-      if (!response.ok) {
-        throw new Error(`Mercado Livre retornou HTTP ${response.status}`);
-      }
-      const data = await response.json();
-      const results = Array.isArray(data.results) ? data.results : [];
-      if (!results.length) {
-        throw new Error("Nenhum resultado retornado pelo Mercado Livre.");
-      }
-      await fetch("/api/pricing/competitors/browser-search", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ productResultId, competitors: results })
-      });
-      window.location.reload();
-    } catch (error) {
-      setBrowserError(error instanceof Error ? error.message : "Busca no navegador falhou.");
-    } finally {
-      setBrowserLoading(false);
-    }
-  }
-
-  async function openMercadoLivreSearch() {
-    const tokenResponse = await fetch("/api/auth/extension-token");
-    const tokenData = await tokenResponse.json().catch(() => ({}));
-    if (!tokenResponse.ok || !tokenData.token) {
-      setBrowserError("Falha ao gerar o token da extensao. Recarregue a pagina.");
-      return;
-    }
-    const baseUrl = `https://lista.mercadolivre.com.br/${encodeURIComponent(productName).replaceAll("%20", "-")}`;
-    const callbackUrl = `${window.location.origin}/api/pricing/competitors/browser-search?token=${encodeURIComponent(tokenData.token)}`;
-    const hash = new URLSearchParams({
-      tmPricingResultId: productResultId,
-      tmPricingCallback: callbackUrl
-    });
-    window.open(`${baseUrl}#${hash.toString()}`, "_blank", "noopener,noreferrer");
-  }
-
   return (
     <div className="mt-2">
       <button type="button" className="text-xs font-medium hover:underline" style={{ color: "var(--info)" }} onClick={() => setOpen(true)}>
@@ -146,19 +101,6 @@ export function PricingCompetitorReview({
             </div>
 
             <div className="flex flex-wrap gap-2 border-b p-3" style={{ borderColor: "var(--line)" }}>
-          <Button className="h-8 px-2 text-xs" variant="secondary" onClick={searchInBrowser} disabled={browserLoading}>
-            {browserLoading ? <RotateCcw size={13} className="animate-spin" /> : <Search size={13} />}
-            Buscar no navegador
-          </Button>
-          <button
-            type="button"
-            className="inline-flex h-8 items-center gap-1 rounded-full border px-2 text-xs font-medium transition-colors hover:bg-[color:var(--line)]"
-            style={{ borderColor: "var(--line)", color: "var(--ink)" }}
-            onClick={openMercadoLivreSearch}
-          >
-            <ExternalLink size={12} />
-            Abrir ML
-          </button>
           <Button className="h-8 px-2 text-xs" variant="secondary" onClick={() => setSelected(new Set(competitors.map((item) => item.id)))}>Selecionar todos exibidos</Button>
           <Button className="h-8 px-2 text-xs" variant="secondary" onClick={() => setSelected(new Set(pending.length ? pending : nonSuspect))}>Selecionar pendentes</Button>
           <Button className="h-8 px-2 text-xs" variant="ghost" onClick={() => setSelected(new Set())}>Limpar</Button>
@@ -167,15 +109,6 @@ export function PricingCompetitorReview({
             Salvar e recalcular
           </Button>
             </div>
-
-            {browserError && (
-              <div
-                className="mx-4 mt-3 rounded-card border px-2 py-1 text-xs"
-                style={{ borderColor: "color-mix(in srgb, var(--warn) 35%, transparent)", background: "color-mix(in srgb, var(--warn) 12%, transparent)", color: "var(--warn)" }}
-              >
-                {browserError}
-              </div>
-            )}
 
             <div className="overflow-auto p-4">
               {!competitors.length && <div className="text-sm" style={{ color: "var(--muted)" }}>Sem concorrentes salvos</div>}

@@ -10,6 +10,16 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-12-25",
+    title: "Truth Vendas na Pré-venda",
+    description: "Abra Truth Vendas no simulador para baixar a versão mais recente e instalar no Chrome. A extensão pesquisa concorrentes por produto ou catálogo. Removemos as capturas pela antiga Truth Capture nas outras telas e preservamos os registros salvos."
+  },
+  {
+    date: "2026-12-25",
+    title: "Fotos por link",
+    description: "Agora o sistema também reconhece fotos JPEG, PNG, GIF e WebP quando o serviço de origem envia o arquivo como binário genérico."
+  },
+  {
+    date: "2026-12-25",
     title: "Centavos no plano comercial",
     description: "O CSV da Pré-venda agora arredonda a sobra por venda da mesma forma que a tela e o PDF."
   },

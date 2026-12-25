@@ -10,7 +10,7 @@ import { MeetingHistory } from "@/components/MeetingHistory";
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  document.documentElement.removeAttribute("data-truth-catalog");
+  document.documentElement.removeAttribute("data-truth-vendas");
   localStorage.clear();
 });
 const name = "Baby look infantil feminina viscolycra";
@@ -114,7 +114,7 @@ test("pesquisa em lote por nome e atualiza a tabela após a cotação sem preenc
   p2.scenario = { ...p.scenario, name: "Copo térmico" };
   p2.listing.manual = true;
   m.products.push(p2);
-  document.documentElement.dataset.truthCatalog = "1";
+  document.documentElement.dataset.truthVendas = "3.0.0";
   const { node, root, click, dispose } = mount();
   const post = vi.spyOn(window, "postMessage").mockImplementation(() => {});
   const prices: number[] = [];
@@ -132,7 +132,7 @@ test("pesquisa em lote por nome e atualiza a tabela após a cotação sem preenc
       file.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await click("Pesquisar concorrentes");
-    const msg = post.mock.calls.map((c) => c[0]).find((d) => d.type === "truth-catalog-search");
+    const msg = post.mock.calls.map((c) => c[0]).find((d) => d.type === "truth-vendas-lote-search");
     expect(msg.urls).toEqual([
       "https://lista.mercadolivre.com.br/Baby-look-infantil-feminina-viscolycra",
       "https://lista.mercadolivre.com.br/Copo-t%C3%A9rmico"
@@ -142,14 +142,14 @@ test("pesquisa em lote por nome e atualiza a tabela após a cotação sem preenc
         new MessageEvent("message", {
           source: window,
           origin: location.origin,
-          data: { requestId: msg.requestId, type: "truth-catalog-result", ok: true, cards, ...data }
+          data: { requestId: msg.requestId, type: "truth-vendas-lote-result", ok: true, cards, ...data }
         })
       );
     await act(async () => {
       send({ index: 0, requestId: "antigo", cards: [] });
       send({ index: 0 });
       send({ index: 1, ok: false });
-      send({ type: "truth-catalog-end" });
+      send({ type: "truth-vendas-lote-end" });
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 650));
@@ -160,7 +160,7 @@ test("pesquisa em lote por nome e atualiza a tabela após a cotação sem preenc
     await click("Retomar pendentes (1)");
     expect(post.mock.calls.at(-1)?.[0].urls).toEqual([msg.urls[1]]);
     await click("Parar pesquisa");
-    expect(post.mock.calls.at(-1)?.[0].type).toBe("truth-catalog-stop");
+    expect(post.mock.calls.at(-1)?.[0].type).toBe("truth-vendas-lote-stop");
   } finally {
     await dispose();
   }

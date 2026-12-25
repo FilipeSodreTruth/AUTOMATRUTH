@@ -7,7 +7,6 @@ import {
   PricingMarketplaceTabs,
   type PricingMarketplace
 } from "@/components/PricingMarketplaceTabs";
-import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
 import { TikTokPricingPanel } from "@/components/TikTokPricingPanel";
 import {
@@ -427,7 +426,6 @@ export default async function PricingPage({
 
       {marketplace === "mercado_livre" && (
         <>
-          {currentProject && <PricingExtensionInstall />}
         </>
       )}
 

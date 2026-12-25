@@ -4,7 +4,7 @@
 // busca do Mercado Livre.
 //
 // A faixa de vendas nao tem coluna propria: o card inteiro ja e persistido em
-// SourcingComparable.rawData (browser-capture/route.ts), incluindo o `rawText` com
+// SourcingComparable.rawData (registros históricos), incluindo o `rawText` com
 // o "+5mil vendidos". Lemos de la em vez de criar campo e migration - o dado ja
 // esta no banco desde a captura.
 

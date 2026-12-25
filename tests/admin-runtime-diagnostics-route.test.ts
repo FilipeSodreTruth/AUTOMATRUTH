@@ -27,7 +27,7 @@ beforeEach(() => {
 describe("GET /api/admin/runtime-diagnostics", () => {
   it.each([null, "operador", "cliente"])("nega sessao %j antes de coletar recursos", async (role) => {
     vi.mocked(getSessionUser).mockResolvedValue(role ? { id: "user-1", email: "user@example.com", name: null, role, theme: null, clientAccountId: null } : null);
-    const response = await GET();
+    const response = await GET(new Request("https://app.test/api/admin/runtime-diagnostics"));
     expect(response.status).toBe(role ? 403 : 401);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     const payload = await response.json();
@@ -38,7 +38,7 @@ describe("GET /api/admin/runtime-diagnostics", () => {
   });
 
   it("devolve a fotografia para admin sem cache", async () => {
-    const response = await GET();
+    const response = await GET(new Request("https://app.test/api/admin/runtime-diagnostics"));
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ ok: true, snapshot });
@@ -46,7 +46,7 @@ describe("GET /api/admin/runtime-diagnostics", () => {
 
   it("retorna erro generico sem revelar falha interna do coletor", async () => {
     vi.mocked(getRuntimeDiagnostics).mockRejectedValue(new Error("SECRET internal filesystem path /private"));
-    const response = await GET();
+    const response = await GET(new Request("https://app.test/api/admin/runtime-diagnostics"));
     expect(response.status).toBe(500);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     const payload = await response.json();
@@ -73,4 +73,15 @@ describe("middleware de runtime-diagnostics", () => {
     expect(await response.json()).toEqual({ ok: false, error: "Nao autenticado." });
     expect(response.headers.get("Cache-Control")).toBeNull();
   });
+});
+
+it("mostra só limites do banco e estado da montagem quando o administrador solicita", async () => {
+  vi.stubEnv("DATABASE_URL","postgresql://user:private@localhost:5432/private?connection_limit=5&pool_timeout=30");
+  try {
+    const response = await GET(new Request("https://app.test/api/admin/runtime-diagnostics?infra=1"));
+    const result = await response.json();
+    expect(result.infrastructure).toMatchObject({ connectionLimit:5, poolTimeout:30 });
+    expect([true,false,null]).toContain(result.infrastructure.imageCacheMount);
+    expect(JSON.stringify(result)).not.toContain("private");
+  } finally {vi.unstubAllEnvs();}
 });

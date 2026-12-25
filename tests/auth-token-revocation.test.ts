@@ -9,8 +9,7 @@ const removedUserIds = [
   "cmr4ynt0i000gvr2oqzez2nr4",
 ];
 const scopes: TokenPayload["scope"][] = [
-  "session", "robot", "extension", "extension_pricing_competitors",
-  "extension_opportunity_research", "extension_pricing_simulation", "oauth_state",
+  "session", "robot", "portal", "review", "oauth_state",
 ];
 
 beforeEach(() => { process.env.AUTH_SECRET = "segredo-exclusivo-do-teste-de-revogacao"; });
@@ -41,4 +40,11 @@ describe("revogacao das contas removidas em 2026-10-26", () => {
     const payload: TokenPayload = { scope: "oauth_state", exp: Math.floor(Date.now() / 1000) + 600 };
     expect(await verifyToken(await signToken(payload))).toEqual(payload);
   });
+});
+
+it("recusa os tokens antigos de captura mesmo antes de expirarem", async () => {
+  for(const scope of ["extension","extension_pricing_competitors","extension_opportunity_research","extension_pricing_simulation"]) {
+    const signed = await signToken({scope, exp:Math.floor(Date.now()/1000)+300} as TokenPayload);
+    expect(await verifyToken(signed)).toBeNull();
+  }
 });
