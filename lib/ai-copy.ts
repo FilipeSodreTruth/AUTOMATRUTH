@@ -553,8 +553,7 @@ async function chamarCopy(prompt: string, photoUrls: string[] = [], opts: { titl
 }
 
 // Modelo da COPY (titulo + descricao + visao da foto), separado do AI_MODEL que
-// ainda serve diretor de arte, fidelidade, classificador etc. Ver
-// docs/superpowers/specs/2026-09-23-modelo-copy-glm-design.md. Rollback sem deploy:
+// ainda serve diretor de arte, fidelidade, classificador etc. Rollback sem deploy:
 // AI_MODEL_COPY="google/gemini-3-flash-preview" no EasyPanel.
 function copyModel(): string {
   return process.env.AI_MODEL_COPY || "z-ai/glm-5.3-flash";

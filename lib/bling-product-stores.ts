@@ -184,7 +184,7 @@ export async function updateBlingProductStorePrice(
         body: {
           codigo: binding.codigo,
           preco: approvedPriceCents / 100,
-          precoPromocional: 0,
+          precoPromocional: 0, // preenchido, o Bling usa o promocional no lugar do preco
           produto: binding.produto,
           loja: binding.loja,
           ...(binding.fornecedorLoja !== undefined

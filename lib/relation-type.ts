@@ -4,7 +4,7 @@
 // SpreadsheetImportForm), ambas gravando no banco qualquer texto que a planilha
 // mandasse. Resultado: 24 valores distintos, 1.764 produtos com lixo
 // ("desconhecido", categoria como "MOTOR"/"FREIO", "Variacao" com acento
-// quebrado). Ver docs/superpowers/specs/2026-08-24-relationtype-confiavel-na-importacao-design.md.
+// quebrado).
 export type RelationType = "parent" | "variation" | "simple";
 
 // Chave = texto sem acento, em minusculas. Cobre o que o VariationBuilder
@@ -105,8 +105,7 @@ function listarLinhas(linhas: LinhaRelacao[]) {
 // $transaction do update do SKU. Vale pelas duas portas de troca de SKU: a
 // planilha (sheet-sync) e a edicao celula-a-celula ([id]/sheet-data).
 // Nao viramos parentSku em FK: a string e lida em dezenas de consultas e a
-// cascata resolve o caso real (ver docs/superpowers/specs/
-// 2026-09-17-identidade-produto-planilha-design.md).
+// cascata resolve o caso real.
 export async function renomearParentSkuDasVariacoes(
   database: { productReview: { updateMany: (args: any) => Promise<unknown> } },
   projectId: string,

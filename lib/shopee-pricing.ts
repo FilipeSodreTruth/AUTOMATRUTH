@@ -58,6 +58,7 @@ type ShopeePolicy = {
 
 const SHOPEE_POLICY: ShopeePolicy = {
   version: SHOPEE_POLICY_VERSION,
+  // Inferido de dois exemplos oficiais; a Shopee nao publica a formula.
   cpfOver450ExtraCents(priceCents) {
     return Math.min(300, Math.round(priceCents / 4));
   }
@@ -366,6 +367,7 @@ function fixedFeeForPrice(priceCents: number): number {
   return 2_600;
 }
 
+// Quem paga o subsidio e a Shopee: nao reduz o repasse do vendedor.
 function pixSubsidyForPrice(priceCents: number): number {
   if (priceCents < 8_000) return 0;
   if (priceCents < 50_000) return 500;

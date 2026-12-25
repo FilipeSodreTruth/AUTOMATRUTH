@@ -3,7 +3,7 @@
 // Backfill pontual: na importacao de 2026-08-06 (scripts/import-mauricio-quimica-csv.ts)
 // as fotos de referencia (coluna "Fotos do Produto" do CSV, links do Google Drive)
 // nao subiram pro Supabase Storage porque a cota de egress estava estourada
-// (402 exceed_egress_quota - ver HANDOFF.md, sessao 2026-08-06 a 09). Agora que a
+// (402 exceed_egress_quota). Agora que a
 // cota resetou (confirmado com upload/download de teste real), este script sobe
 // so as fotos que ainda faltam - NAO refaz lookup no ML nem mexe em candidatos/
 // decisao (diferente de rodar o import de novo, que reconsultaria a API do ML e

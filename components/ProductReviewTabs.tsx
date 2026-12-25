@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 //
 // As abas escondem com CSS e NUNCA desmontam: componente com poll (galeria de
 // imagens, 30s) ou estado nao salvo (ProductAiPanel, ManualMlLinkPanel) quebra ou
-// perde dado se desmontado. Ver CLAUDE.md, Armadilhas.
+// perde dado se desmontado.
 export function ProductReviewTabs({
   summary,
   question,

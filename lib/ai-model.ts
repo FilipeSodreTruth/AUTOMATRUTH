@@ -1,7 +1,6 @@
 // Modelo de IA por TAREFA, pras chamadas auxiliares que antes usavam o AI_MODEL
 // (Gemini 3 Flash, descontinuado). Cada tarefa tem a propria env pra rollback
 // independente, sem deploy: ex. AI_MODEL_FIDELIDADE="google/gemini-3-flash-preview".
-// Comparativo e armadilhas: docs/superpowers/specs/2026-09-23-modelo-copy-glm-design.md.
 export const MODELO_PADRAO = "z-ai/glm-5.3-flash";
 
 export function modeloDaTarefa(env: string, padrao: string = MODELO_PADRAO): string {

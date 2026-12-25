@@ -49,6 +49,8 @@ const agora = () => new Date().toLocaleTimeString("pt-BR");
 // por isso a dependencia e playwright-core: sem download de navegador, sem inchar
 // as imagens Docker do site e do worker, que rodam `npm ci` sem --omit=dev.
 // A janela fica aberta para o operador fazer login e responder verificacoes.
+// Headless nao serve: o ML bloqueia, e depois de ~15 buscas anonimas exige login.
+// Regra do dono: nao disfarcar a automacao nem resolver verificacao sozinho.
 async function abrirNavegador() {
   return chromium.launchPersistentContext(perfil, {
     channel: "chrome",
@@ -140,6 +142,7 @@ async function capturar(page, nome) {
     for (const card of cards) {
       const t = telemetria.get(card.id);
       if (!t) continue;
+      // O ML so publica a venda a partir de ~25: ausente NAO quer dizer zero.
       if (typeof t.sold_quantity === "number") card.soldQuantity = t.sold_quantity;
       if (t.first_shipping_logistic_type) card.logisticType = t.first_shipping_logistic_type;
       if (typeof t.price === "number" && t.price > 0) card.price = t.price;

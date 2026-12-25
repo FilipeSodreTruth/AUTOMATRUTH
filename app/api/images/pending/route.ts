@@ -90,7 +90,7 @@ export async function GET(request: NextRequest) {
   // essa relacao batia o lote inteiro de candidatos de CADA produto pendente (nao
   // so o escolhido) e devolvia o JSON pesado de `pictures` (fotos brutas do ML)
   // varias vezes por produto. Isso inflava MUITO a banda de saida do Postgres
-  // quando o robo fica consultando esta rota o dia inteiro (ver HANDOFF).
+  // quando o robo fica consultando esta rota o dia inteiro.
   const candidateIds = [...new Set(products.map((p) => p.decisions[0]?.candidateId).filter((id): id is string => Boolean(id)))];
   const candidates = candidateIds.length
     ? await prisma.mercadoLivreCandidate.findMany({

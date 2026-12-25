@@ -24,8 +24,7 @@ export const SHEET_BLING_ATTRIBUTES_COLUMN = "Atributos no Bling";
 // (planilha de fornecedor nao tem), nao aparecem na grade de importacao e ficar
 // no fim evita deslocar a ordem posicional que o "colar so os dados" memoriza.
 // SHEET_ID_COLUMN carrega o rowId interno - e o que faz o produto sobreviver a
-// uma troca de SKU pela planilha (ver docs/superpowers/specs/
-// 2026-09-17-identidade-produto-planilha-design.md).
+// uma troca de SKU pela planilha.
 export const SHEET_ID_COLUMN = "ID";
 export const SHEET_BLING_ID_COLUMN = "ID Bling";
 export const SHEET_PARENT_SKU_COLUMN = "SKU do pai";

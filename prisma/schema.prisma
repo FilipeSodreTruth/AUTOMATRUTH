@@ -34,7 +34,8 @@ model User {
 
 // Time de operadores. Cada time usa UMA conta OpenAI propria (chave via env do
 // servidor, nome em keyEnvVar). O worker roda uma lane por time. A chave NUNCA
-// fica no banco - so o nome da env (ex.: "TEAM_1_KEY").
+// fica no banco - so o nome da env (ex.: "TEAM_1_KEY"). O limite de imagens por
+// minuto da OpenAI e por CONTA: duas chaves da mesma conta nao aceleram nada.
 model Team {
   id           String   @id @default(cuid())
   name         String
@@ -163,7 +164,7 @@ model Project {
   // nunca exige foto na exportacao, mesmo sendo criado depois desta feature.
   baseOnly              Boolean @default(false)
   // Conjunto de imagens do projeto: "padrao" (as 4 artes de sempre) ou "roupa"
-  // (conjunto de vestuario, ver docs/superpowers/specs/2026-08-28-conjunto-de-imagens-roupa-design.md).
+  // (conjunto de vestuario).
   // Default "padrao": projeto existente nao muda de comportamento.
   imageSet              String        @default("padrao")
   archivedAt    DateTime?
@@ -816,7 +817,7 @@ model WebhookLog {
   // A tabela e a maior do banco (290k linhas / 779 MB) e ate 2026-09-01 nao tinha
   // indice nenhum alem da PK: toda leitura de log virava varredura sequencial da
   // tabela inteira. Custava ~40ms NO SERVIDOR por consulta e deixava a tela do
-  // produto em 3,8s (vs 0,5s sem o include dos logs). Ver HANDOFF 2026-09-01.
+  // produto em 3,8s (vs 0,5s sem o include dos logs).
   @@index([productReviewId, createdAt])
   @@index([type, createdAt])
   @@index([projectId, createdAt])

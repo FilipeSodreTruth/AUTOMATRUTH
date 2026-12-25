@@ -9,7 +9,7 @@ export function formatPatchNoteDate(date: string): string {
 
 // Painel estatico de "Novidades" - sem estado, sem fetch, sem rastreio de
 // leitura. So renderiza o que o chamador passar em `notes` (ver PATCH_NOTES
-// em lib/patch-notes.ts e a convencao de manter isso atualizado no CLAUDE.md).
+// em lib/patch-notes.ts).
 export function PatchNotesPanel({ notes }: { notes: PatchNote[] }) {
   if (!notes.length) return null;
   return (

@@ -66,6 +66,8 @@ export async function POST(
   const buyerFreeShipping = Boolean(body?.buyerFreeShipping);
   const initialPrice = result.suggestedPrice ?? result.currentPrice ?? Math.max(result.cost * 2, 10);
 
+  // Premissa do dono, NAO confirmada na documentacao do ML: a comissao incide
+  // sobre o preco ja com o desconto do cupom.
   const scenario = await calculateMlPricingScenario({
     categoryId: result.categoryId,
     listingTypeId,
