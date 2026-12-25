@@ -13,8 +13,8 @@
     "prisma:migrate": "node scripts/db-guard.cjs && prisma migrate dev",
     "prisma:reset": "node scripts/db-guard.cjs && prisma migrate reset",
     "prisma:studio": "prisma studio",
-    "db:seed": "tsx scripts/seed.ts",
-    "mock:import": "tsx scripts/mock-import.ts",
+    "db:seed": "node scripts/db-guard.cjs && tsx scripts/seed.ts",
+    "mock:import": "node scripts/db-guard.cjs && tsx scripts/mock-import.ts",
     "image-worker": "tsx scripts/text-image-worker.ts",
     "market-scan": "node scripts/market-scan-robot.mjs"
   },

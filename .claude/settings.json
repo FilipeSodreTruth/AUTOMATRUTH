@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(npx prisma migrate dev:*)",
+      "Bash(npx prisma migrate reset:*)",
+      "Bash(npx prisma db push:*)",
+      "Bash(npx prisma db execute:*)"
+    ],
+    "ask": ["Bash(npx prisma migrate deploy:*)"]
+  }
+}

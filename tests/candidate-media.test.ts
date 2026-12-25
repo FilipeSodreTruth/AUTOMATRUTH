@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveAiReferenceUrls } from "../lib/candidate-media";
+import { confirmedCandidate, resolveAiReferenceUrls } from "../lib/candidate-media";
 
 const own = ["https://images.example.com/frente.jpg", "https://images.example.com/lateral.jpg"];
 const manualPhotoUrl = "https://images.example.com/manual.jpg";
@@ -22,5 +22,16 @@ describe("resolveAiReferenceUrls", () => {
 
   it("continua sem referência quando não há fotos cadastradas", () => {
     expect(resolveAiReferenceUrls({ aiReferenceImages: "[]" })).toEqual([]);
+  });
+});
+
+describe("confirmedCandidate", () => {
+  const candidates = [{ id: "palpite" }, { id: "escolhido" }];
+
+  it("devolve só o anúncio confirmado, nunca o primeiro da busca", () => {
+    expect(confirmedCandidate({ decisions: [{ candidateId: "escolhido" }], candidates })).toEqual({ id: "escolhido" });
+    expect(confirmedCandidate({ decisions: [], candidates })).toBeNull();
+    expect(confirmedCandidate({ decisions: [{ candidateId: null }], candidates })).toBeNull();
+    expect(confirmedCandidate({ decisions: [{ candidateId: "sumiu" }], candidates })).toBeNull();
   });
 });
