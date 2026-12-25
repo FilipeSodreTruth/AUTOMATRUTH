@@ -5,7 +5,7 @@ import {
 } from "@/lib/bling-price-publish";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 export async function POST(
   request: Request,
@@ -18,6 +18,7 @@ export async function POST(
       { status: 401 }
     );
   }
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
 
   const { id } = await context.params;
   const project = await prisma.project.findUnique({

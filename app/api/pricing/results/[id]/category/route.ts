@@ -17,7 +17,7 @@ import {
 } from "@/lib/ml-pricing-result-matrix";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -31,6 +31,7 @@ export async function POST(request: Request, context: RouteContext) {
       { status: 401 }
     );
   }
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
   const body = await request.json().catch(() => null) as {
     action?: unknown;
     query?: unknown;
@@ -72,6 +73,7 @@ export async function PUT(request: Request, context: RouteContext) {
       { status: 401 }
     );
   }
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
   const body = await request.json().catch(() => null) as {
     categoryId?: unknown;
   } | null;

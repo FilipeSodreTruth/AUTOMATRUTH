@@ -119,20 +119,11 @@ describe("API", () => {
     }
   });
 
-  it("rota nova de precificacao decide o que a conta cliente pode", () => {
-    // ensureProjectAccess libera o cliente no projeto DELE; as telas de preco
-    // redirecionam, mas estas rotas ainda respondem se chamadas direto.
+  it("rota de precificacao decide o que a conta cliente pode", () => {
+    // O acesso ao próprio projeto não dá ao cliente acesso à precificação.
     const semPapel = (fonte: string) => (/getSessionUser/.test(fonte) && !/isCliente|isAdmin/.test(fonte) ? ["sem isCliente/isAdmin"] : []);
-    const divida = [
-      "app/api/pricing/approvals/route.ts", "app/api/pricing/approvals/[id]/route.ts", "app/api/pricing/history/route.ts",
-      "app/api/pricing/results/[id]/category/route.ts", "app/api/pricing/results/[id]/cost/route.ts",
-      "app/api/projects/[id]/bling-prices/preview/route.ts", "app/api/projects/[id]/bling-prices/push/route.ts",
-      "app/api/projects/[id]/bling-stores/route.ts", "app/api/projects/[id]/marketplace-config/route.ts",
-      "app/api/projects/[id]/marketplace-config/[marketplace]/route.ts", "app/api/projects/[id]/pricing-sheet/route.ts",
-      "app/api/products/[id]/pricing-listing-type/route.ts"
-    ];
     const rotas = listar("app/api", /^route\.ts$/).filter((a) => /pric(ing|es?)|marketplace-config|bling-stores/.test(a));
-    catraca(rotas, semPapel, Object.fromEntries(divida.map((a) => [a, 1])), "cheque isCliente(user) e devolva 403");
+    catraca(rotas, semPapel, {}, "cheque isCliente(user) e devolva 403");
   });
 });
 

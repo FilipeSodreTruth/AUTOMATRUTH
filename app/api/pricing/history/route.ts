@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 function median(values: number[]) {
   if (!values.length) return null;
@@ -14,6 +14,7 @@ function median(values: number[]) {
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
 
   const tracked = await prisma.trackedProduct.findMany({
     orderBy: { lastVerifiedAt: "desc" },

@@ -10,7 +10,7 @@ import {
 } from "@/lib/marketplace-pricing";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 type ApprovalBody = {
   pricingProductResultId: string;
@@ -26,6 +26,7 @@ export async function POST(request: Request) {
       { status: 401 }
     );
   }
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
   const body = parseBody(await request.json().catch(() => null));
   if (!body) {
     return NextResponse.json(
