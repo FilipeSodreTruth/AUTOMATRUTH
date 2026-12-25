@@ -8,11 +8,14 @@
   async function init() {
     // Marcador para o app detectar que a extensao esta instalada (e a versao).
     try {
-      document.documentElement.setAttribute("data-truth-capture", "2.2.0");
+      document.documentElement.setAttribute("data-truth-capture", chrome.runtime.getManifest().version);
+      document.documentElement.setAttribute("data-truth-meeting", "2");
+      document.documentElement.setAttribute("data-truth-catalog", "1");
     } catch {
       // documentElement indisponivel: ignora
     }
 
+    installMeetingBridge();
     const params = readHashParams();
 
     // Pesquisa publica complementar: o segredo e o plano chegam somente no
@@ -1679,6 +1682,122 @@
     };
   }
 
+  function installMeetingBridge() {
+    if (window.location.hostname === "lista.mercadolivre.com.br") {
+      chrome.runtime.onMessage?.addListener((message, _sender, respond) => {
+        if (message?.type !== "truth-meeting-read") return false;
+        const term = path => decodeURIComponent(path).normalize("NFC").toLowerCase().replace(/\/+$/, "");
+        const status = window.performance?.getEntriesByType?.("navigation")?.[0]?.responseStatus;
+        if ([401, 403, 429].includes(status)) {
+          respond({ blocked: true });
+        } else if (term(window.location.pathname) !== term(new URL(message.searchUrl).pathname)) {
+          respond({ differentSearch: true });
+        } else {
+          respond({ cards: meetingCards() });
+        }
+        return false;
+      });
+      return;
+    }
+    // Um clique autoriza a lista fechada de buscas. O app recebe cada resultado separadamente.
+    let batchId = null;
+    window.addEventListener?.("message", async event => {
+      if (event.source !== window || event.origin !== window.location.origin ||
+          !/^\/pre-venda\/?$/.test(window.location.pathname)) return;
+      const { type, requestId, urls } = event.data || {};
+      if (!requestId || typeof requestId !== "string") return;
+      if (type === "truth-catalog-stop" && requestId === batchId) {
+        batchId = null;
+        chrome.runtime.sendMessage({ type, requestId }).catch(() => {});
+        return;
+      }
+      if (type !== "truth-catalog-search" || batchId || !navigator.userActivation.isActive ||
+          !Array.isArray(urls) || !urls.length || urls.length > 100) return;
+      batchId = requestId;
+      let failures = 0;
+      let blocked = false;
+      try {
+        for (const [index, searchUrl] of urls.entries()) {
+          if (batchId !== requestId || !/^\/pre-venda\/?$/.test(window.location.pathname)) break;
+          const result = await chrome.runtime.sendMessage({type, requestId, searchUrl});
+          if (batchId !== requestId) break;
+          window.postMessage({type:"truth-catalog-result", requestId, index, ok:!!result?.ok, cards:result?.cards},event.origin);
+          if (result?.blocked) {
+            blocked = true;
+            break;
+          }
+          failures = result?.ok ? 0 : failures + 1;
+          if (failures >= 2) break;
+        }
+      } catch {
+        // A página preserva os resultados recebidos até uma desconexão.
+      } finally {
+        if (batchId === requestId) {
+          batchId = null;
+          window.postMessage({type:"truth-catalog-end", requestId, blocked},event.origin);
+        }
+      }
+    });
+    // O app pode chegar à pré-venda por navegação interna. A origem é conferida no serviço.
+    window.addEventListener?.("message", async event => {
+      if (event.source !== window || event.origin !== window.location.origin ||
+          !/^\/pre-venda\/?$/.test(window.location.pathname) || event.data?.type !== "truth-meeting-search" ||
+          typeof event.data.requestId !== "string" || !navigator.userActivation.isActive) return;
+      const {requestId, searchUrl} = event.data;
+      let result;
+      try {
+        result = await chrome.runtime.sendMessage({ type: "truth-meeting-search", searchUrl });
+      } catch {
+        // A extensão pode ter sido recarregada com a reunião aberta.
+      }
+      window.postMessage({
+        type: "truth-meeting-result", requestId, ok: !!result?.ok, cards: result?.cards,
+        error: result?.error || "Confira a extensão e recarregue a pré-venda."
+      }, event.origin);
+    });
+  }
+
+  function meetingThumbnail(card) {
+    // Fora da primeira dobra, o ML costuma usar um GIF provisório no src.
+    const img = card.querySelector("img.poly-component__picture, .poly-card__portada img, img.ui-search-result-image__element") ||
+      card.querySelector("img");
+    if (!img) return;
+    const sources = [img.getAttribute("data-src"), img.getAttribute("data-lazy-src"), img.currentSrc, img.src,
+      img.getAttribute("data-srcset"), img.getAttribute("srcset")];
+    for (const source of sources) {
+      for (const candidate of (source || "").split(/,\s+/)) {
+        const value = candidate.trim().split(/\s/)[0];
+        if (!value || value.startsWith("data:")) continue;
+        try {
+          const url = new URL(value, window.location.href);
+          if (url.protocol === "https:" && /(^|\.)mlstatic\.com$/.test(url.hostname) &&
+              !url.username && !url.password && !url.port && !/placeholder|transparent|blank\./i.test(url.pathname)) return url.href;
+        } catch { /* Próxima fonte da mesma foto. */ }
+      }
+    }
+  }
+
+  function meetingCards() {
+    const offers = new Map();
+    for (const card of collectResultCards()) {
+      if (!isVisibleResultCard(card)) continue;
+      const titleNode = card.querySelector("a.poly-component__title, .poly-component__title-wrapper a, .ui-search-item__title") ||
+        card.querySelector("a[href*='mercadolivre.com.br']");
+      const link = titleNode?.closest("a") || card.querySelector("a[href*='mercadolivre.com.br']");
+      const title = cleanText(titleNode?.textContent);
+      const price = parsePriceFromCard(card);
+      if (!link?.href || !title || !(price > 0)) continue;
+      const url = new URL(link.href);
+      if (url.protocol !== "https:" || !/(^|\.)mercadolivre\.com\.br$/.test(url.hostname) ||
+          url.username || url.password || url.hostname === "click.mercadolivre.com.br") continue;
+      url.hash = "";
+      const thumbnail = meetingThumbnail(card) || offers.get(url.href)?.thumbnail;
+      offers.set(url.href, {title: title.slice(0, 500), price, permalink: url.href, ...(thumbnail ? {thumbnail} : {})});
+      if (offers.size >= 30) break;
+    }
+    return [...offers.values()];
+  }
+
   function injectManualButton(productResultId, callbackUrl) {
     if (document.getElementById("truth-pricing-capture")) return;
 
@@ -1798,7 +1917,13 @@
   }
 
   function parsePriceFromCard(card) {
-    const amount = card.querySelector(".andes-money-amount");
+    // O primeiro valor no DOM pode ser o preço original ou uma parcela.
+    const current = card.querySelector(".poly-price__current, .ui-search-price__second-line");
+    const amounts = Array.from((current || card).querySelectorAll(".andes-money-amount"));
+    const amount = amounts.find(node => !node.closest(
+      "s, del, .andes-money-amount--previous, .poly-price__installments, .ui-search-installments, .ui-search-price__original-value"
+    ));
+    if (!amount && amounts.length) return null;
     if (amount) {
       const fraction = cleanText(amount.querySelector(".andes-money-amount__fraction")?.textContent || "");
       const cents = cleanText(amount.querySelector(".andes-money-amount__cents")?.textContent || "");

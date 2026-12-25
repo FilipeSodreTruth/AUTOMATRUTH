@@ -80,7 +80,7 @@ describe("POST /api/ml/category-search", () => {
     const response = await POST(request({ query: "blusa térmica feminina" }));
     const body = await response.json();
 
-    expect(searchMlCategorySuggestions).toHaveBeenCalledWith("blusa térmica feminina");
+    expect(searchMlCategorySuggestions).toHaveBeenCalledWith("blusa térmica feminina", 3, true);
     expect(response.status).toBe(200);
     expect(body).toEqual({
       ok: true,

@@ -10,6 +10,21 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-12-25",
+    title: "Simule a margem em quatro marketplaces",
+    description: "Informe a empresa uma vez e alterne entre Mercado Livre, Shopee, TikTok Shop e Amazon DBA. Compare o que sobra por venda ao igualar o preço de um concorrente. A apresentação e o PDF focam nos resultados por produto."
+  },
+  {
+    date: "2026-12-25",
+    title: "Apresente a margem por produto ou pelo catálogo",
+    description: "A Pré-venda destaca a sobra por unidade e a distância até a meta. Explore os custos no gráfico, compare anúncios e abra um produto direto da apresentação do catálogo. O resumo separa preços simulados e informados."
+  },
+  {
+    date: "2026-12-25",
+    title: "Compare o catálogo do fornecedor na Pré-venda",
+    description: "Importe Excel, CSV ou PDF e revise até 100 produtos por reunião. A tabela compara frete, sobra e margem e calcula o preço para atingir a meta quando só há custo. A leitura automática usa IA apenas para PDFs e abas sem padrão. Se preferir, selecione Somente local."
+  },
+  {
+    date: "2026-12-25",
     title: "Envio de várias fotos em sequência",
     description: "Fotos próprias, referências e extras agora são enviadas uma por vez. Se o envio parar, a tela mostra qual arquivo falhou e quantas fotos já foram salvas."
   },

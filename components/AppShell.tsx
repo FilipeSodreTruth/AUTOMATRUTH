@@ -2,7 +2,7 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bot, Boxes, Cable, ChevronRight, PanelLeft, Loader2, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, LayoutTemplate, Link2, LogOut, ScanBarcode, Search, Settings, Tags, Users } from "lucide-react";
+import { Presentation, BarChart3, Bot, Boxes, Cable, ChevronRight, PanelLeft, Loader2, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, LayoutTemplate, Link2, LogOut, ScanBarcode, Search, Settings, Tags, Users } from "lucide-react";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
@@ -33,6 +33,7 @@ const navGroups: NavGroup[] = [
   {
     title: "Análises",
     items: [
+      { href: "/pre-venda", label: "Pré-venda", icon: Presentation },
       { href: "/sourcing", label: "Análise de produtos", icon: Search },
       { href: "/assistente", label: "Assistente do projeto", icon: Bot },
       { href: "/oportunidades", label: "Oportunidades", icon: Search },

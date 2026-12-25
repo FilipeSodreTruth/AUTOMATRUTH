@@ -213,6 +213,15 @@ describe("quoteOfficialMlScenario", () => {
     expect(mandatoryQuote.mandatoryFreeShipping).toBe(true);
   });
 
+  it("distingue o benefício do comprador e o desconto da exigência explícita de frete grátis", async () => {
+    meliFetch.mockResolvedValueOnce(shippingResponse({
+      free_shipping_by_meli: true, discount: { type: "mandatory", rate: 0.3 }, list_cost: 6.95
+    })).mockResolvedValueOnce(feeResponse());
+    expect(await quoteOfficialMlScenario({...baseInput,price:45})).toMatchObject({
+      explicitMandatoryFreeShipping:false,freeShippingByMeli:true,shippingCostAmount:6.95
+    });
+  });
+
   it("reutiliza cotacoes identicas dentro do TTL", async () => {
     meliFetch
       .mockResolvedValueOnce(shippingResponse())

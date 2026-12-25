@@ -171,7 +171,9 @@ async function fetchCategoryDetail(
   })();
 
   categoryDetailCache.set(categoryId, promise);
-  return promise;
+  const detail = await promise;
+  if (!detail.path.length && !detail.name) categoryDetailCache.delete(categoryId);
+  return detail;
 }
 
 async function resolveOfficialCategory(
@@ -295,22 +297,54 @@ export async function resolveMlPricingCategory(input: {
   };
 }
 
+// A revisão interativa precisa distinguir uma indisponibilidade do ML de uma
+// busca vazia. A resolução em lote continua tolerando falhas do preditor.
+export class CategoryLookupError extends Error {
+  constructor(public status: number) {
+    super(status === 401 || status === 403
+      ? "O Mercado Livre recusou a consulta. Confira a conexão da Truth em Configurações."
+      : status === 429
+      ? "Limite de consultas do Mercado Livre atingido. Aguarde um pouco e tente de novo."
+      : "Não foi possível consultar o Mercado Livre agora. Tente de novo.");
+  }
+}
+
+async function interactiveLookup(path: string, query?: Record<string, string | number>) {
+  const response = await meliFetch(path, { query, signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new CategoryLookupError(response.status);
+  return response.body;
+}
+
+export async function lookupCategoryCode(id: string): Promise<MlCategorySuggestion[]> {
+  if (!/^MLB\d{1,12}$/.test(id)) return [];
+  const body = await interactiveLookup("/categories/" + id);
+  const name = trimmedString(body?.name);
+  if (body?.id !== id || !name) throw new CategoryLookupError(502);
+  if (body.children_categories?.length || body.settings?.listing_allowed === false) return [];
+  return [{categoryId:id,categoryName:name,categoryPath:parseCategoryPath(body.path_from_root),domainId:null,domainName:null}];
+}
+
 // Busca categorias oficiais por texto livre (nome do produto OU termo digitado
 // a mao pelo operador) - usada tanto na resolucao automatica quanto na busca
 // manual de categoria na revisao de precos (equivalente ao seletor de
 // categoria do Bling na exportacao pro Mercado Livre).
 export async function searchMlCategorySuggestions(
   query: string,
-  limit = 3
+  limit = 3,
+  interactive = false
 ): Promise<MlCategorySuggestion[]> {
   const trimmedQuery = query.trim();
   if (!trimmedQuery) return [];
 
-  const predicted = await fetchOfficialBody(
-    "/sites/MLB/domain_discovery/search",
-    { query: { q: trimmedQuery, limit } }
-  );
-  if (!Array.isArray(predicted)) return [];
+  const path = "/sites/MLB/domain_discovery/search";
+  const params = { q: trimmedQuery, limit };
+  const predicted = interactive
+    ? await interactiveLookup(path, params)
+    : await fetchOfficialBody(path, { query: params });
+  if (!Array.isArray(predicted)) {
+    if (interactive) throw new CategoryLookupError(502);
+    return [];
+  }
 
   const candidates = predicted.flatMap((entry) => {
     if (!entry || typeof entry !== "object") return [];
@@ -325,6 +359,7 @@ export async function searchMlCategorySuggestions(
     }];
   }).slice(0, limit);
 
+  if (interactive && predicted.length && !candidates.length) throw new CategoryLookupError(502);
   return Promise.all(candidates.map(async (candidate) => {
     const detail = await fetchCategoryDetail(candidate.categoryId);
     return {

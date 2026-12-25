@@ -1,3 +1,4 @@
+import { SalesViability } from "@/components/SalesViability";
 import Link from "next/link";
 import { LineChart } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
@@ -354,6 +355,10 @@ export default async function PricingPage({
         </Link>
       </div>
 
+      <Link href="/pre-venda" className="mb-3 inline-block text-sm font-medium text-green-text underline">
+        Comparar preços com o cliente em Pré-venda
+      </Link>
+      <SalesViability />
       <PricingMarketplaceTabs active={marketplace} />
 
       {changedCostCount > 0 && <p role="status" className="my-4 text-sm" style={{ color: "var(--warn)" }}>

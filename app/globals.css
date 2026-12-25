@@ -190,3 +190,55 @@ html.nav-collapsed .app-sidebar { display: none; }
 .catalog-section th { text-align:left; padding:8px 12px; background:var(--catalog-panel); color:var(--catalog-muted); font-size:12px; font-weight:600; }
 .catalog-status { padding:8px 10px; color:var(--catalog-muted); border-top:1px solid var(--catalog-grid); font-size:11px; }
 .catalog-notice { padding:8px 12px; color:var(--catalog-text); background:var(--catalog-header); }
+
+@container (max-width: 360px) {
+  .meeting-benchmark-label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+    text-align: left;
+  }
+  .meeting-benchmark-label > :first-child { grid-column: 1 / -1; }
+}
+
+.meeting-chart {
+  display: grid;
+  align-items: center;
+  gap: 1rem;
+}
+@container (min-width: 390px) {
+  .meeting-chart {
+    grid-template-columns: 39% minmax(0, 1fr);
+    gap: 5%;
+  }
+}
+
+.meeting-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  margin-top: .5rem;
+}
+.meeting-option-header, .meeting-option-cost { display: none; }
+@container (min-width: 760px) {
+  .meeting-option, .meeting-option-header {
+    display: grid;
+    grid-template-columns: minmax(11rem, 1fr) 5.5rem 5.5rem 7.5rem 7.5rem 6rem;
+    gap: .75rem;
+    text-align: right;
+  }
+  .meeting-option-cost { display: block; }
+}
+
+:root {
+  --meeting-product: #779dec;
+  --meeting-fees: #ab90de;
+  --meeting-shipping: #e4ae66;
+  --meeting-tax: #df8199;
+  --meeting-extras: #94a3b8;
+  --meeting-photo: #ffffff;
+  --meeting-amazon: #232f3e;
+  --meeting-amazon-arrow: #ff9900;
+  --meeting-warning: color-mix(in srgb, var(--warn) 12%, transparent);
+}
