@@ -28,17 +28,16 @@ describe("imageBudget", () => {
 });
 
 describe("encodeWithinBudget", () => {
-  it("mantem PNG quando cabe no teto", async () => {
+  it("entrega JPEG mesmo quando o PNG cabe no teto", async () => {
     const png = await solidPng(1200);
     const out = await encodeWithinBudget(png, 2_900_000);
-    expect(out.format).toBe("png");
+    expect(out.format).toBe("jpeg");
+    expect((await sharp(out.bytes).metadata()).format).toBe("jpeg");
     expect(out.bytes.byteLength).toBeLessThanOrEqual(2_900_000);
   });
-  it("cai para JPEG quando o PNG estoura o teto", async () => {
+  it("recusa um teto impossível em vez de gravar um arquivo inválido", async () => {
     const png = await solidPng(1200);
-    // teto minusculo forca o caminho JPEG.
-    const out = await encodeWithinBudget(png, 100);
-    expect(out.format).toBe("jpeg");
+    await expect(encodeWithinBudget(png, 100)).rejects.toThrow();
   });
 });
 
@@ -58,4 +57,15 @@ describe("imageFormatMeta", () => {
     expect(imageFormatMeta("png")).toEqual({ ext: "png", contentType: "image/png" });
     expect(imageFormatMeta("jpeg")).toEqual({ ext: "jpg", contentType: "image/jpeg" });
   });
+});
+
+it("limita a foto mesmo com ruído e mantém áreas transparentes brancas", async () => {
+  const { randomBytes } = await import("node:crypto");
+  const png = await sharp(randomBytes(1200 * 1200 * 3), { raw: { width:1200, height:1200, channels:3 } }).png().toBuffer();
+  const photo = await normalizeUploadedImage(png, imageBudget("bling"));
+  expect(photo.bytes.byteLength).toBeLessThan(1_000_000);
+  expect((await sharp(photo.bytes).metadata()).format).toBe("jpeg");
+  const alpha = await sharp({create:{width:50,height:50,channels:4,background:"#00000000"}}).png().toBuffer();
+  const empty = await normalizeUploadedImage(alpha,imageBudget("olist"));
+  expect((await sharp(empty.bytes).stats()).channels[0].min).toBeGreaterThan(248);
 });

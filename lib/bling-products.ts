@@ -8,16 +8,21 @@ export interface UpsertResult {
   action: UpsertAction;
   blingId?: number;
   error?: string;
+  unconfirmed?: boolean;
   raw?: unknown; // resposta crua do Bling (para log/diagnostico)
 }
 
 // Procura um produto no Bling pelo codigo (SKU). Retorna o id interno ou null.
 export async function findBlingProductIdByCode(codigo: string, projectId: string): Promise<number | null> {
   const res = await blingFetch<{ data?: Array<{ id: number; codigo?: string }> }>("/produtos", { query: { codigo } }, projectId);
-  if (!res.ok) return null;
-  const list = res.body?.data || [];
-  const match = list.find((p) => String(p.codigo || "") === String(codigo)) || list[0];
-  return match?.id ?? null;
+  const list = res.body?.data;
+  if (!res.ok || !Array.isArray(list)) throw new Error("Não foi possível conferir o SKU no Bling. Envio bloqueado.");
+  if (!list.length) return null;
+  const matches = list.filter((p) => String(p.codigo ?? "").trim() === codigo);
+  if (matches.length !== 1 || !Number.isSafeInteger(matches[0].id) || matches[0].id <= 0) {
+    throw new Error("SKU ausente ou duplicado na resposta do Bling. Confira o cadastro antes de enviar.");
+  }
+  return matches[0].id;
 }
 
 // Cria ou atualiza o produto. mode controla o que fazer quando o SKU ja existe.
@@ -30,7 +35,11 @@ export async function upsertBlingProduct(
 
   let existingId: number | null = null;
   if (codigo && mode !== "create") {
-    existingId = await findBlingProductIdByCode(codigo, projectId);
+    try {
+      existingId = await findBlingProductIdByCode(codigo, projectId);
+    } catch (error) {
+      return { ok: false, action: "updated", error: error instanceof Error ? error.message : "Falha ao consultar SKU." };
+    }
   }
 
   if (existingId && mode === "skip") {
@@ -52,7 +61,7 @@ export async function upsertBlingProduct(
     if (hasImages(body)) {
       const clearRes = await blingFetch(`/produtos/${existingId}`, { method: "PUT", body: withImagesCleared(body) }, projectId);
       if (!clearRes.ok) {
-        return { ok: false, action: "updated", blingId: existingId, error: `Falha ao limpar imagem antes do update: ${blingError(clearRes.body)}`, raw: clearRes.body };
+        return { ok: false, action: "updated", blingId: existingId, error: `Falha ao limpar imagem antes do update: ${blingError(clearRes.body)}`, unconfirmed: clearRes.unconfirmed, raw: clearRes.body };
       }
       // O 200 do PUT de limpar nao garante que o Bling ja processou a mudanca
       // internamente antes do proximo PUT chegar (mais provavel de dar corrida
@@ -62,12 +71,12 @@ export async function upsertBlingProduct(
       await sleep(1500);
     }
     const res = await blingFetch<{ data?: { id: number } }>(`/produtos/${existingId}`, { method: "PUT", body }, projectId);
-    if (!res.ok) return { ok: false, action: "updated", blingId: existingId, error: blingError(res.body), raw: res.body };
+    if (!res.ok) return { ok: false, action: "updated", blingId: existingId, error: blingError(res.body), unconfirmed: res.unconfirmed, raw: res.body };
     return { ok: true, action: "updated", blingId: existingId };
   }
 
   const res = await blingFetch<{ data?: { id: number } }>("/produtos", { method: "POST", body: payload }, projectId);
-  if (!res.ok) return { ok: false, action: "created", error: blingError(res.body), raw: res.body };
+  if (!res.ok) return { ok: false, action: "created", error: blingError(res.body), unconfirmed: res.unconfirmed, raw: res.body };
   return { ok: true, action: "created", blingId: res.body?.data?.id };
 }
 

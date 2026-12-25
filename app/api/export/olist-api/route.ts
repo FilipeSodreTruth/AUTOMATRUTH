@@ -148,7 +148,7 @@ export async function POST(request: Request) {
           }
         })
         .catch(() => {});
-      return NextResponse.json({ ok: false, productId, name: parent.originalName, error });
+      return NextResponse.json({ ok: false, productId, name: parent.originalName, error, unconfirmed: result.unconfirmed });
     }
 
     // Estoque do pai: no CREATE ja foi inline; no UPDATE aplica via /estoque.

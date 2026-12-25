@@ -23,7 +23,7 @@ describe("renderSizeChartCard", () => {
     expect(meta.height).toBe(1200);
   }, 20000);
 
-  it("gera PNG valido 1200x1200 com apenas 2 tamanhos (linhas altas, com respiro)", async () => {
+  it("gera imagem válida 1200x1200 com apenas 2 tamanhos (linhas altas, com respiro)", async () => {
     const card = await renderSizeChartCard({
       title: "Conjunto Bebe",
       chart: {
@@ -42,7 +42,7 @@ describe("renderSizeChartCard", () => {
     expect(meta.height).toBe(1200);
   }, 20000);
 
-  it("gera PNG valido 1200x1200 com 8 tamanhos (linhas compactas)", async () => {
+  it("gera imagem válida 1200x1200 com 8 tamanhos (linhas compactas)", async () => {
     const card = await renderSizeChartCard({
       title: "Conjunto Roupa Infantil",
       chart: {
@@ -67,7 +67,7 @@ describe("renderSizeChartCard", () => {
     expect(meta.height).toBe(1200);
   }, 20000);
 
-  it("gera PNG valido 1200x1200 com rotulo de coluna longo (nao quebra o cabecalho)", async () => {
+  it("gera imagem válida 1200x1200 com rotulo de coluna longo (nao quebra o cabecalho)", async () => {
     const card = await renderSizeChartCard({
       title: "Vestido Longo Festa",
       chart: {
@@ -87,7 +87,7 @@ describe("renderSizeChartCard", () => {
     expect(meta.height).toBe(1200);
   }, 20000);
 
-  it("gera PNG valido 1200x1200 com 14 tamanhos sem estourar a area util (grade nunca fica maior que titulo+rodape reservam)", async () => {
+  it("gera imagem válida 1200x1200 com 14 tamanhos sem estourar a area util (grade nunca fica maior que titulo+rodape reservam)", async () => {
     const sizes = ["PP", "P", "M", "G", "GG", "G1", "G2", "G3", "2", "4", "6", "8", "10", "14"];
     const card = await renderSizeChartCard({
       title: "Conjunto Roupa Infantil Varredura",
@@ -104,7 +104,7 @@ describe("renderSizeChartCard", () => {
     expect(meta.height).toBe(1200);
   }, 20000);
 
-  it("gera PNG valido 1200x1200 com titulo de 110+ caracteres (nao pode cortar a faixa nem comer a grade)", async () => {
+  it("gera imagem válida 1200x1200 com titulo de 110+ caracteres (nao pode cortar a faixa nem comer a grade)", async () => {
     const tituloLongo = "Vestido Longo Festa Infantil Estampa Floral Manga Longa Forrado Tecido Premium Antialérgico Coleção Verão Edição Especial";
     expect(tituloLongo.length).toBeGreaterThan(110);
     const card = await renderSizeChartCard({

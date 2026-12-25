@@ -6,7 +6,7 @@ import sharp from "sharp";
 import type { ArtDirection } from "@/lib/image-art-direction";
 import { buildCardModel, type CardModel, type SpecCardModel, type ReviewCardModel, type ReviewItem } from "@/lib/card-model";
 import { resolveIconSvg, FONT_REGULAR_PATH, FONT_BOLD_PATH } from "@/lib/card-icons";
-import { encodeWithinBudget, type EncodedImage } from "@/lib/image-budget";
+import { encodeWithinBudget, normalizeUploadedImage, type EncodedImage } from "@/lib/image-budget";
 
 const SIZE = 1200;
 
@@ -145,7 +145,6 @@ type CardImage = EncodedImage & { width: 1200; height: 1200 };
 // Modo "ai": a IA ja desenhou o card INTEIRO (com texto). Aqui so normalizamos
 // pra 1200x1200 e aplicamos o teto de tamanho. Nunca retorna null.
 export async function finalizeAiCard(imageBytes: Uint8Array, maxBytes: number): Promise<CardImage> {
-  const png = await sharp(Buffer.from(imageBytes)).resize(SIZE, SIZE, { fit: "cover" }).png({ compressionLevel: 9 }).toBuffer();
-  const enc = await encodeWithinBudget(png, maxBytes);
+  const enc = await normalizeUploadedImage(imageBytes, maxBytes);
   return { ...enc, width: SIZE, height: SIZE };
 }

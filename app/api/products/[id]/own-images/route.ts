@@ -5,7 +5,7 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
-import { normalizeForUpload } from "@/lib/image-normalize";
+import { normalizeUploadedImage } from "@/lib/image-normalize";
 import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
 import { gateProjectMutation } from "@/lib/client-gate";
 import { maybeConsumeCredit } from "@/lib/client-consume";
@@ -23,8 +23,6 @@ async function ensureAccess(productId: string) {
   }
   return { product, user };
 }
-
-const EXT_BY_TYPE: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
 
 function current(product: { ownImages: string | null }) {
   return fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
@@ -50,7 +48,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       for (const file of files) {
         const raw = new Uint8Array(await file.arrayBuffer());
         // Foto de usuario e normalizada (JPEG canonico): celular gera MPO/HDR que a OpenAI recusa.
-        const img = await normalizeForUpload(raw, file.type || "image/png", EXT_BY_TYPE[file.type] || "png");
+        const img = await normalizeUploadedImage(raw);
+        if (!img) {
+          return NextResponse.json({ ok: false, error: "Não foi possível converter a foto para JPEG." }, { status: 422 });
+        }
         const ext = img.ext;
         const bytes = img.bytes;
         const path = `${projectId}/${id}/own/${Date.now()}-${i++}.${ext}`;
@@ -71,8 +72,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           { status: 400 }
         );
       }
-      const img = await normalizeForUpload(fetched.bytes, fetched.contentType, fetched.ext);
-      const path = `${projectId}/${id}/own/${Date.now()}.${fetched.ext}`.replace(/\.[a-z0-9]+$/i, "." + img.ext);
+      const img = await normalizeUploadedImage(fetched.bytes);
+      if (!img) {
+        return NextResponse.json({ ok: false, error: "Não foi possível converter a foto para JPEG." }, { status: 422 });
+      }
+      const path = `${projectId}/${id}/own/${Date.now()}.${img.ext}`;
       const up = await uploadImage(path, img.bytes, img.contentType);
       images.push(up.publicUrl);
     }

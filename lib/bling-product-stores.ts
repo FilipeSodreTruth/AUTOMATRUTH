@@ -111,7 +111,9 @@ export async function listBlingSalesChannels(projectId: string): Promise<BlingSa
       throw externalHttpError(
         "list_sales_channels",
         response.status,
-        `Erro ao listar lojas do Bling (HTTP ${response.status})`
+        response.status === 403
+          ? "Sem permissão para listar canais de venda. Confira os escopos do aplicativo no Bling e reconecte este projeto."
+          : `Erro ao listar lojas do Bling (HTTP ${response.status})`
       );
     }
 
@@ -146,7 +148,9 @@ export async function findBlingProductStore(
     throw externalHttpError(
       "find_product_store",
       response.status,
-      `Erro ao buscar vinculo produto-loja do Bling (HTTP ${response.status})`
+      response.status === 403
+        ? "Sem permissão para consultar vínculos produto-loja. Confira o aplicativo no Bling e reconecte este projeto."
+        : `Erro ao buscar vinculo produto-loja do Bling (HTTP ${response.status})`
     );
   }
 
@@ -161,7 +165,12 @@ export async function findBlingProductStore(
       ids: bindings.map((item) => item.id)
     };
   }
-  return { status: "found", binding: bindings[0] };
+  const binding = bindings[0];
+  if (Number(binding.produto?.id) !== productId || Number(binding.loja?.id) !== storeId ||
+      !/^[1-9]\d*$/.test(binding.id)) {
+    throw externalHttpError("find_product_store", 422, "O vínculo retornado pelo Bling não corresponde ao produto e à loja selecionados.");
+  }
+  return { status: "found", binding };
 }
 
 export async function updateBlingProductStorePrice(
@@ -205,7 +214,11 @@ export async function updateBlingProductStorePrice(
     throw externalHttpError(
       "update_product_store",
       response.status,
-      `Erro ao atualizar vinculo produto-loja do Bling (HTTP ${response.status})`
+      response.status === 403
+        ? "Sem permissão de escrita no vínculo produto-loja do Bling. Confira o aplicativo e reconecte o projeto."
+        : response.status === 429
+          ? "Limite de requisições do Bling atingido (HTTP 429). Aguarde e refaça a prévia antes de enviar."
+          : `Erro ao atualizar vinculo produto-loja do Bling (HTTP ${response.status})`
     );
   }
 

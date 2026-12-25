@@ -46,11 +46,12 @@ export async function normalizeForUpload(
 // - nunca destoa das 4 artes da IA na galeria/anuncio, e nunca sai webp (Shopee
 // rejeita). Ate 2026-09-03 so o "Usar no cadastro" passava por aqui; upload manual
 // so limitava o lado maior (sem quadro), decisao revertida no mesmo dia.
-export async function normalizeMarketplaceSquare(input: Uint8Array | ArrayBuffer): Promise<NormalizedPng | null> {
+export async function normalizeMarketplaceSquare(input: Uint8Array | ArrayBuffer): Promise<NormalizedImage | null> {
   try {
     const { default: sharp } = await import("sharp");
     const buf = Buffer.from(input instanceof ArrayBuffer ? new Uint8Array(input) : input);
-    const bytes = await sharp(buf)
+    const { encodeListingJpeg } = await import("./image-budget");
+    const bytes = await encodeListingJpeg(sharp(buf)
       .rotate()
       .resize({
         width: MARKETPLACE_SQUARE,
@@ -59,11 +60,8 @@ export async function normalizeMarketplaceSquare(input: Uint8Array | ArrayBuffer
         withoutEnlargement: true,
         background: { r: 255, g: 255, b: 255, alpha: 1 }
       })
-      .flatten({ background: { r: 255, g: 255, b: 255 } })
-      // Foto extra (slot extra-*): sempre PNG, nunca webp - a Shopee rejeita webp.
-      .png()
-      .toBuffer();
-    return { bytes: new Uint8Array(bytes), contentType: "image/png", ext: "png" };
+    );
+    return { bytes, contentType: "image/jpeg", ext: "jpg" };
   } catch {
     return null;
   }
@@ -73,15 +71,13 @@ export async function normalizeUploadedImage(input: Uint8Array | ArrayBuffer): P
   try {
     const { default: sharp } = await import("sharp");
     const buf = Buffer.from(input instanceof ArrayBuffer ? new Uint8Array(input) : input);
-    const bytes = await sharp(buf)
+    const { encodeListingJpeg } = await import("./image-budget");
+    const bytes = await encodeListingJpeg(sharp(buf)
       .rotate() // aplica a orientacao EXIF nos pixels (o metadado e descartado)
       .resize({ width: MAX_UPLOAD_DIM, height: MAX_UPLOAD_DIM, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 92 })
-      .toBuffer();
-    return { bytes: new Uint8Array(bytes), contentType: "image/jpeg", ext: "jpg" };
+    );
+    return { bytes, contentType: "image/jpeg", ext: "jpg" };
   } catch {
     return null;
   }
 }
-
-export type NormalizedPng = { bytes: Uint8Array; contentType: "image/png"; ext: "png" };

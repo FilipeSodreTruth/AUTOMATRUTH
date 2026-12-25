@@ -14,6 +14,7 @@ export type BlingResponse<T = any> = {
   ok: boolean;
   status: number;
   body: T;
+  unconfirmed?: boolean;
 };
 
 export class BlingClientError extends Error {
@@ -139,6 +140,7 @@ async function requestToken(params: Record<string, string>, clientId: string, cl
   let response: Response;
   try {
     response = await fetch(BLING_TOKEN_URL, {
+      signal: AbortSignal.timeout(30_000),
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
@@ -199,6 +201,21 @@ export type BlingFetchOptions = {
   auditPayload?: unknown;
 };
 
+// O Bling compartilha o limite de três chamadas por segundo entre endpoints.
+// Reavalia após a espera para que chamadas concorrentes não larguem juntas.
+const nextCall = new Map<string, number>();
+async function waitForBling(projectId: string) {
+  for (;;) {
+    const now = Date.now();
+    const delay = (nextCall.get(projectId) ?? 0) - now;
+    if (delay <= 0) {
+      nextCall.set(projectId, now + 360);
+      return;
+    }
+    await sleep(delay);
+  }
+}
+
 export async function blingFetch<T = any>(path: string, options: BlingFetchOptions, projectId: string): Promise<BlingResponse<T>> {
   const url = new URL(path.startsWith("http") ? path : `${BLING_API_BASE}${path}`);
   for (const [key, value] of Object.entries(options.query || {})) {
@@ -207,8 +224,10 @@ export async function blingFetch<T = any>(path: string, options: BlingFetchOptio
     }
   }
 
+  const reading = ["GET", "HEAD"].includes((options.method || "GET").toUpperCase());
+  // Se uma escrita ficou sem resposta, o ERP pode já ter aplicado a operação.
+  const maxRetries = reading && options.retry !== false ? MAX_RETRIES : 0;
   let lastResponse: BlingResponse<T> = { ok: false, status: 0, body: {} as T };
-  const maxRetries = options.retry === false ? 0 : MAX_RETRIES;
   const auditPayload = options.auditPayload === undefined
     ? options.body ?? null
     : options.auditPayload;
@@ -225,13 +244,16 @@ export async function blingFetch<T = any>(path: string, options: BlingFetchOptio
     }
 
     let response: Response;
+    let text: string;
     try {
+      await waitForBling(projectId);
       response = await fetch(url.toString(), {
         method: options.method || "GET",
         headers,
         body: payload,
         signal: AbortSignal.timeout(options.timeoutMs ?? 30_000)
       });
+      text = await response.text();
     } catch (error) {
       if (attempt < maxRetries) {
         await sleep(backoffMs(attempt));
@@ -247,22 +269,33 @@ export async function blingFetch<T = any>(path: string, options: BlingFetchOptio
         null,
         message
       );
-      return { ok: false, status: 0, body: { error: message } as T };
+      return { ok: false, status: 0, body: { error: message } as T, ...(!reading && { unconfirmed: true }) };
     }
 
-    const text = await response.text();
     const body = safeJson(text) as T;
     lastResponse = { ok: response.ok, status: response.status, body };
+    // Um proxy pode devolver HTML com status 200. O cadastro precisa de
+    // uma confirmação real. PUTs sem conteúdo (204) continuam válidos.
+    if (response.ok && options.method?.toUpperCase() === "POST" && path === "/produtos" &&
+        !(body as any)?.data?.id && !(body as any)?.id) {
+      lastResponse.ok = false;
+      lastResponse.unconfirmed = true;
+    }
+    if (!reading && (response.status >= 500 || response.status === 408)) {
+      lastResponse.unconfirmed = true;
+    }
 
     if (response.status === 429 || response.status >= 500) {
       if (attempt < maxRetries) {
         const retryAfter = Number(response.headers.get("retry-after"));
-        await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoffMs(attempt));
-        continue;
+        if (!Number.isFinite(retryAfter) || retryAfter <= 30) {
+          await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoffMs(attempt));
+          continue;
+        }
       }
     }
 
-    await logBlingCall("bling_api", url.toString(), auditPayload, response.ok ? null : body, response.ok ? "success" : "error", response.status);
+    await logBlingCall("bling_api", url.toString(), auditPayload, lastResponse.ok ? null : body, lastResponse.ok ? "success" : "error", response.status);
     return lastResponse;
   }
   return lastResponse;

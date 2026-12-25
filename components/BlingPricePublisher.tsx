@@ -27,6 +27,7 @@ type ResultStatus =
   | "error";
 
 type PreviewItem = {
+  listingCode?: string;
   id: string;
   parentProductReviewId: string;
   productReviewId: string;
@@ -72,7 +73,7 @@ type Props = {
   approvedCount?: number;
 };
 
-type Operation = "stores" | "save-store" | "preview" | "push";
+type Operation = "sku" | "stores" | "save-store" | "preview" | "push";
 
 export function BlingPricePublisher({
   projectId,
@@ -103,6 +104,9 @@ export function BlingPricePublisher({
   const [operation, setOperation] = useState<Operation | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [result, setResult] = useState<PushResult | null>(null);
+  const [match, setMatch] = useState<{
+    itemId: string; productId: string; bindingId: string; code: string;
+  } | null>(null);
   const [error, setError] = useState("");
   const [stores, setStores] = useState<Store[] | null>(null);
   const [selectedStoreId, setSelectedStoreId] = useState("");
@@ -113,6 +117,7 @@ export function BlingPricePublisher({
     activeRef.current = null;
     lockedRef.current = false;
     setOperation(null);
+    setMatch(null);
     setPreview(null);
     setResult(null);
     setError("");
@@ -132,6 +137,7 @@ export function BlingPricePublisher({
     activeRef.current = null;
     lockedRef.current = false;
     setOperation(null);
+    setMatch(null);
     setPreview(null);
     setResult(null);
     setError("");
@@ -218,8 +224,31 @@ export function BlingPricePublisher({
         throw new Error(data?.error || "Não foi possível gerar a prévia.");
       }
       if (!isCurrent()) return;
+      setMatch(null);
       setPreview(data.preview);
       setResult(null);
+    });
+  }
+
+  async function checkSku(item: PreviewItem) {
+    const confirm = match?.itemId === item.id ? match : undefined;
+    await runOperation("sku", async ({ signal, isCurrent }) => {
+      setMatch(null);
+      const response = await fetch(`/api/projects/${projectId}/bling-prices/sku`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ itemId: item.id, sku: item.sku, confirm }),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)])
+      });
+      const data = await readJson(response);
+      if (!isCurrent()) return;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Falha na conferência do SKU.");
+      if (data.linked) {
+        setPreview(null);
+        setStoreSavedMessage("Vínculo salvo no AutomaTruth. Confira a aprovação e gere uma nova prévia. Nenhum preço foi enviado.");
+        router.refresh();
+      } else if (data.match?.code) {
+        setMatch({ ...data.match, itemId: item.id });
+      }
     });
   }
 
@@ -453,10 +482,23 @@ export function BlingPricePublisher({
                               ? pushStatusLabel(pushed.status)
                               : previewStatusLabel(item.status)}
                           </span>
+                          {item.listingCode && (
+                            <span className="block text-xs">Código na loja · {item.listingCode}</span>
+                          )}
                           {(pushed?.message || item.message) && (
                             <span className="mt-1 block text-xs" style={{ color: "var(--muted)" }}>
                               {pushed?.message || item.message}
                             </span>
+                          )}
+                          {!result && marketplace === "mercado_livre" && item.status === "missing_product_id" && item.sku && (
+                            <div className="mt-2 space-y-1">
+                              {match?.itemId === item.id && (
+                                <p className="text-xs">Bling {match.productId} · {match.code}. A associação é só neste projeto.</p>
+                              )}
+                              <Button variant="secondary" disabled={operation !== null} onClick={() => void checkSku(item)}>
+                                {match?.itemId === item.id ? "Confirmar vínculo" : "Conferir SKU no Bling"}
+                              </Button>
+                            </div>
                           )}
                         </PublisherCell>
                       </tr>
@@ -474,7 +516,7 @@ export function BlingPricePublisher({
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs" style={{ color: "var(--muted)" }}>
-                Revise pai e variações antes da confirmação final.
+                Revise pai e variações. O envio altera o preço na loja do Bling e zera o preço promocional.
               </p>
               <Button
                 disabled={operation !== null}

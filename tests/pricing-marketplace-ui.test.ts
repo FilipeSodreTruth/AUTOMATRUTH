@@ -3852,6 +3852,38 @@ describe("interface de precificacao por marketplace", () => {
     );
   });
 
+  it("confere vínculo Mercado Livre sem enviar preço e exige confirmar antes de associar o SKU", async () => {
+    const item = {
+      id: "item", parentProductReviewId: "pai", productReviewId: "pai", sku: "ABC",
+      oldPriceCents: null, oldPromotionalPriceCents: null, newPriceCents: 4500,
+      newPromotionalPriceCents: 0, status: "missing_product_id", message: "Sem ID"
+    };
+    const f = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ok:true, preview:{batchId:"b",expiresAt:"2099-01-01",items:[item]}}))
+      .mockResolvedValueOnce(jsonResponse({ok:true, match:{productId:"55",bindingId:"60",code:"MLB123"}}))
+      .mockResolvedValueOnce(jsonResponse({ok:true,linked:true}));
+    vi.stubGlobal("fetch", f);
+    await act(async () => {
+      root.render(createElement(BlingPricePublisher, {
+        projectId: "p", marketplace: "mercado_livre", configuredStoreId: "77",
+        selections: [publisherSelection("approval", "pai")]
+      }));
+    });
+    const click = async (name: string) => act(async () => {
+      Array.from(container.querySelectorAll("button")).find(button => button.textContent === name)!.click();
+      await flushPromises();
+    });
+    await click("Enviar preços ao Bling");
+    await click("Conferir SKU no Bling");
+    expect(container.textContent).toContain("MLB123");
+    expect(JSON.parse(f.mock.calls[1][1].body)).toEqual({ itemId:"item", sku:"ABC" });
+    await click("Confirmar vínculo");
+    expect(JSON.parse(f.mock.calls[2][1].body).confirm).toMatchObject({productId:"55",bindingId:"60",code:"MLB123"});
+    expect(f.mock.calls.map(call => call[0].split("/").pop())).toEqual(["preview","sku","sku"]);
+    expect(container.textContent).toContain("Nenhum preço foi enviado");
+    expect(container.textContent).not.toContain("Confirmar envio ao Bling");
+  });
+
   it("nao finge sucesso em indisponibilidade e orienta refazer preview em conflito", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({
