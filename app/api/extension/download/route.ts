@@ -1,68 +1,33 @@
-import { promises as fs } from "node:fs";
-import path from "node:path";
-import JSZip from "jszip";
 import { NextResponse } from "next/server";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-// Arquivos que compoem a extensao Truth Capture (carregada sem compactacao).
-const FILES = ["manifest.json", "background.js", "content.js", "README.md"];
-const FOLDER = "truth-capture-extension";
-const OPPORTUNITY_ORIGIN_PLACEHOLDER = "__TRUTH_OPPORTUNITY_TRUSTED_ORIGIN__";
-
-// Empacota a extensao num .zip para o usuario que ainda nao a tem instalada.
-// Auth: rota normal (exige sessao via middleware).
-export async function GET() {
-  try {
-    const opportunityOrigin = configuredOpportunityOrigin();
-    const dir = path.join(process.cwd(), "tools", "ml-pricing-extension");
-    const zip = new JSZip();
-    const root = zip.folder(FOLDER)!;
-    for (const name of FILES) {
-      const source = await fs.readFile(path.join(dir, name), "utf8");
-      const content = name === "background.js"
-        ? injectOpportunityOrigin(source, opportunityOrigin)
-        : source;
-      root.file(name, content);
-    }
-    const bytes = await zip.generateAsync({ type: "uint8array" });
-    return new NextResponse(Buffer.from(bytes), {
-      headers: {
-        "content-type": "application/zip",
-        "content-disposition": `attachment; filename="${FOLDER}.zip"`,
-        "cache-control": "no-store"
+export async function GET(request: Request) {
+  const user = await getSessionUser();
+  if (!user || isCliente(user)) {
+    return NextResponse.json({ ok: false, error: "Acesso restrito à equipe." }, { status: user ? 403 : 401 });
+  }
+  if (new URL(request.url).searchParams.get("version") === "1") {
+    let version: string | null = null;
+    try {
+      const response = await fetch("https://api.github.com/repos/FilipeSodreTruth/truth-vendas/releases/latest", {
+        next: { revalidate: 300 }, signal: AbortSignal.timeout(4000)
+      });
+      if (response.ok) {
+        const release = await response.json();
+        if (/^v[0-9]+[.][0-9]+[.][0-9]+$/.test(release.tag_name) &&
+          release.assets?.some((asset: { name: string }) => asset.name === "truth-vendas.zip")) {
+          version = release.tag_name.slice(1);
+        }
       }
-    });
-  } catch {
-    return NextResponse.json(
-      { ok: false, error: "Falha ao configurar o pacote da extensao." },
-      { status: 500 }
-    );
-  }
-}
-
-function configuredOpportunityOrigin() {
-  const raw = (process.env.APP_BASE_URL || "").trim();
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new Error("invalid_app_origin");
-  }
-  if (url.username || url.password || url.search || url.hash) throw new Error("invalid_app_origin");
-  if (process.env.NODE_ENV === "production") {
-    if (url.protocol !== "https:") throw new Error("invalid_app_origin");
-  } else {
-    const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
-    if (!local || (url.protocol !== "http:" && url.protocol !== "https:")) {
-      throw new Error("invalid_app_origin");
+    } catch {
+      // O link estável funciona mesmo se o GitHub limitar as consultas de versão.
     }
+    return NextResponse.json({ version }, { headers: { "Cache-Control": "private, no-store" } });
   }
-  return url.origin;
-}
-
-function injectOpportunityOrigin(source: string, origin: string) {
-  const occurrences = source.split(OPPORTUNITY_ORIGIN_PLACEHOLDER).length - 1;
-  if (occurrences !== 1) throw new Error("invalid_extension_template");
-  return source.replace(OPPORTUNITY_ORIGIN_PLACEHOLDER, origin);
+  return NextResponse.redirect(
+    "https://github.com/FilipeSodreTruth/truth-vendas/releases/latest/download/truth-vendas.zip",
+    { status: 307, headers: { "Cache-Control": "private, no-store" } }
+  );
 }

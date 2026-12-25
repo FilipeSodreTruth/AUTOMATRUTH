@@ -1,12 +1,9 @@
-// Recebe os cards que a extensao leu da pagina de busca do Mercado Livre e grava
+// Recebe os cards que o robô leu da pagina de busca do Mercado Livre e grava
 // como SourcingComparable - a mesma tabela do estudo de catalogo, lida depois por
 // marketBand/evaluateCompetitiveness.
 //
-// Rota SEPARADA do browser-capture de propósito: aquela exige a cadeia de
-// evidencia do estudo de 30 (foto confirmada, perfil confirmado, queries
-// planejadas). A varredura nao tem foto nem perfil por construcao - o insumo e
-// nome e custo. Relaxar a outra rota pra caber aqui enfraqueceria a garantia de
-// quem ja depende dela.
+// A varredura do robô parte de nome e custo. A pesquisa oficial por produto
+// mantém a sua validação de foto e perfil.
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";

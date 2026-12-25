@@ -1,5 +1,5 @@
-// Proximo produto da varredura pra extensao trabalhar. Mesmo padrao do robo de
-// imagens: o servidor manda a fila, o agente local executa. A extensao nao
+// Proximo produto da varredura para o robô processar. Mesmo padrao do robo de
+// imagens: o servidor manda a fila, o agente local executa. O robô não
 // escolhe nada - so abre a busca que recebeu e devolve os cards.
 //
 // O claim usa os campos de lease que ja existem no SourcingItem

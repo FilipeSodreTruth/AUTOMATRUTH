@@ -27,13 +27,23 @@ export async function fetchImageBytes(url: string): Promise<{ bytes: Uint8Array;
     const res = await safeFetch(url, {
       headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
     });
-    const contentType = (res.headers.get("content-type") || "").split(";")[0].trim();
-    if (!res.ok || !contentType.startsWith("image/")) return null;
+    let contentType = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    const binary = contentType === "application/octet-stream";
+    if (!res.ok || (!binary && !contentType.startsWith("image/")) || Number(res.headers.get("content-length")) > 30_000_000) return null;
     const bytes = new Uint8Array(await res.arrayBuffer());
     // 30MB: foto de camera profissional chega a ~17-25MB (caso real Cutelaria,
     // 16.8MB via Drive). O consumidor normaliza para JPEG ~1MB na sequencia
     // (lib/image-normalize), entao o teto alto vale so para o download.
     if (!bytes.byteLength || bytes.byteLength > 30_000_000) return null;
+    if (binary) {
+      // Drive e alguns CDNs usam um tipo genérico. Só aceitar fotos decodificáveis.
+      const { default: sharp } = await import("sharp");
+      const image = sharp(bytes, { limitInputPixels: 80_000_000, failOn: "error" });
+      const { format } = await image.metadata();
+      contentType = "image/" + format;
+      if (!Object.hasOwn(EXT_BY_TYPE, contentType)) return null;
+      await image.resize(1, 1).raw().toBuffer();
+    }
     return { bytes, contentType, ext: EXT_BY_TYPE[contentType] || "png" };
   } catch {
     return null;

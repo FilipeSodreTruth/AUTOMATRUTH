@@ -2,22 +2,11 @@
 // middleware edge e no runtime Node). Formato: base64url(json).base64url(hmac).
 
 export type TokenPayload = {
-  scope: "portal" | "review" | "session" | "extension" | "extension_pricing_competitors" | "extension_opportunity_research" | "extension_pricing_simulation" | "robot" | "oauth_state";
-  version?: number;
+  scope: "portal" | "review" | "session" | "robot" | "oauth_state";
   sub?: string; // userId (dono), usado pelo robo de imagens
   projectId?: string; // projeto alvo, usado pelo robo de imagens
-  productReviewId?: string;
-  flowId?: string;
-  batchId?: string;
-  itemId?: string;
-  photoEvidenceHash?: string;
-  profileConfirmationHash?: string;
-  prerequisiteHash?: string;
-  competitorMode?: "select" | "refresh";
   exp: number; // epoch em segundos
 };
-
-export const AUTH_TOKEN_VERSION = 1;
 
 // Contas removidas em 2026-10-26. Excluir o usuario nao invalida um token HMAC
 // ja emitido: middleware e robos tambem precisam recusa-lo. IDs sao imutaveis;
@@ -74,6 +63,7 @@ export async function verifyToken(token: string): Promise<TokenPayload | null> {
     );
     if (!valid) return null;
     const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(body))) as TokenPayload;
+    if (!["session", "robot", "portal", "review", "oauth_state"].includes(payload?.scope)) return null;
     if (!payload?.exp || payload.exp * 1000 < Date.now()) return null;
     if (payload.sub && REVOKED_USER_IDS.has(payload.sub)) return null;
     return payload;

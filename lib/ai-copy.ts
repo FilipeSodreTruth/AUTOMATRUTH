@@ -637,7 +637,7 @@ const DANGLING_TRAILING_WORDS = new Set([
 // nao e garantia. Confirmado ao vivo (3 de 259 titulos gerados no MegaAr
 // saíram com 61) que o modelo as vezes passa por 1-2 caracteres. Trava aqui,
 // no unico lugar por onde toda geracao de copy passa (generate-all,
-// generate-ai, browser-source): corta na ultima palavra INTEIRA que caiba
+// generate-ai): corta na ultima palavra INTEIRA que caiba
 // (nunca no meio de uma palavra), tira pontuacao solta e, se sobrar uma
 // conjuncao/preposicao pendurada no final, tira ela tambem.
 export function clampTitleSeo(title: string, maxLength = TITLE_MAX_LENGTH): string {

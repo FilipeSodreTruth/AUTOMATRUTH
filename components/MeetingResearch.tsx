@@ -36,17 +36,17 @@ export function CatalogSearch({
   const [failed, setFailed] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    const detect = () => setReady(document.documentElement.dataset.truthCatalog === "1");
+    const detect = () => setReady(Boolean(document.documentElement.dataset.truthVendas));
     detect();
     const observer = new MutationObserver(detect);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-truth-catalog"] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-truth-vendas"] });
     return () => observer.disconnect();
   }, []);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function stop() {
     clearTimeout(timer.current);
     if (running.current)
-      window.postMessage({ type: "truth-catalog-stop", requestId: running.current.id }, location.origin);
+      window.postMessage({ type: "truth-vendas-lote-stop", requestId: running.current.id }, location.origin);
     const run = running.current;
     if (run) setFailed((prev) => [...prev, ...run.jobs.slice(run.next).map((j) => j.id)]);
     running.current = null;
@@ -59,7 +59,7 @@ export function CatalogSearch({
       const msg = event.data;
       if (!run || event.source !== window || event.origin !== location.origin || msg?.requestId !== run.id)
         return;
-      if (msg.type === "truth-catalog-end") {
+      if (msg.type === "truth-vendas-lote-end") {
         setProgress(
           msg.blocked
             ? "O Mercado Livre limitou a busca. Confira o acesso antes de retomar."
@@ -73,7 +73,7 @@ export function CatalogSearch({
         clearTimeout(timer.current);
         return;
       }
-      if (msg.type !== "truth-catalog-result" || msg.index !== run.next || !run.jobs[run.next]) return;
+      if (msg.type !== "truth-vendas-lote-result" || msg.index !== run.next || !run.jobs[run.next]) return;
       const job = run.jobs[run.next++];
       if (msg.ok && Array.isArray(msg.cards) && msg.cards.length)
         apply(job.id, job.name, msg.cards, new Date().toISOString());
@@ -90,7 +90,7 @@ export function CatalogSearch({
       clearTimeout(timer.current);
 
       if (running.current)
-        window.postMessage({ type: "truth-catalog-stop", requestId: running.current.id }, location.origin);
+        window.postMessage({ type: "truth-vendas-lote-stop", requestId: running.current.id }, location.origin);
       running.current = null;
     };
   }, [apply]);
@@ -116,7 +116,7 @@ export function CatalogSearch({
     toggle(true);
     setProgress("0 de " + jobs.length + " buscas · " + jobs[0].name);
     window.postMessage(
-      { type: "truth-catalog-search", requestId: id, urls: jobs.map((j) => j.url) },
+      { type: "truth-vendas-lote-search", requestId: id, urls: jobs.map((j) => j.url) },
       location.origin
     );
   }
@@ -152,8 +152,8 @@ export function CatalogSearch({
           </Button>
         </div>
       ) : (
-        <a className="text-xs underline" href="/api/extension/download">
-          Instale ou atualize a Truth Capture para pesquisar em lote
+        <a className="text-xs underline" href="#extensao-vendas" onClick={() => document.getElementById("extensao-vendas")?.setAttribute("open", "")}>
+          Instalar a Truth Vendas para pesquisar em lote
         </a>
       )}
       {progress && (

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
-import { CaptureRefresh } from "@/components/CaptureRefresh";
 import { Chip, Panel } from "@/components/hud";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { productStatusTone } from "@/lib/hud";
@@ -189,10 +188,6 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   // Referencia mostrada no modal de edicao de texto: planilha (esquerda) e dados
   // do anuncio vinculado usados pela IA - ficha tecnica + descricao (direita).
   const sheetRaw = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
-  // Link da planilha (qualquer site) usado pela captura universal da extensao.
-  const sheetLink = String(
-    sheetRaw.LinkAnuncio ?? sheetRaw["Link do Anuncio"] ?? sheetRaw.product_link ?? sourceUrl ?? ""
-  ).trim();
   // Fotos proprias ("Ja tenho minhas fotos"): quando ha, a IA nao gera e o Bling usa estas.
   const ownImages = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
   // Fotos proprias de referencia da IA (gerar a partir delas, nao do anuncio).
@@ -257,7 +252,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         ))}
         {orderedCandidates.length === 0 && (
           <Panel variant="flat" className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>
-            Nenhum anúncio encontrado no Mercado Livre para este produto. Você pode buscar por link/capturar pela extensão, ou seguir só com a planilha e suas fotos.
+            Nenhum anúncio encontrado no Mercado Livre para este produto. Você pode buscar por link ou seguir só com a planilha e suas fotos.
           </Panel>
         )}
       </div>
@@ -341,7 +336,6 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         productId={product.id}
       >
       <div className="xl:flex xl:h-[calc(100vh-1rem)] xl:flex-col">
-      <CaptureRefresh />
       {/* Cabecalho compacto: o topo comia altura demais e sobrava pouco pras
           colunas, que agora rolam por dentro (pedido do dono, 2026-09-01). */}
       <div className="mb-3">
@@ -414,7 +408,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           anuncio={
             <>
               {candidatesSection}
-              <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} initialLink={manualLink} />
+              <ManualMlLinkPanel productId={product.id} initialLink={manualLink} />
             </>
           }
           descricao={

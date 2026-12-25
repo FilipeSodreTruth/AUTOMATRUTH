@@ -10,7 +10,7 @@ import { newMeeting } from "@/lib/meeting-project";
 test("importa sem clique no ML e atualiza a margem na própria aba assim que chega a cotação", async () => {
   vi.stubGlobal("React", React);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  document.documentElement.setAttribute("data-truth-meeting", "2");
+  document.documentElement.setAttribute("data-truth-vendas", "3.0.0");
   const node = document.createElement("div");
   document.body.append(node);
   const root = createRoot(node);
@@ -66,7 +66,7 @@ test("importa sem clique no ML e atualiza a margem na própria aba assim que che
         source: window,
         origin: location.origin,
         data: {
-          type: "truth-meeting-result",
+          type: "truth-vendas-result",
           ok: true,
           requestId,
           cards: [
@@ -98,7 +98,7 @@ test("importa sem clique no ML e atualiza a margem na própria aba assim que che
     });
     expect(text()).toContain("10,25");
     await click("Importar anúncios");
-    const msg = post.mock.calls.map((call) => call[0]).find((m) => m.type === "truth-meeting-search");
+    const msg = post.mock.calls.map((call) => call[0]).find((m) => m.type === "truth-vendas-search");
     expect(msg?.searchUrl).toEqual("https://lista.mercadolivre.com.br/Baby-look");
     await act(async () => {
       respond("anterior");
@@ -167,7 +167,7 @@ test("importa sem clique no ML e atualiza a margem na própria aba assim que che
     finish();
     await act(async () => root.unmount());
     node.remove();
-    document.documentElement.removeAttribute("data-truth-meeting");
+    document.documentElement.removeAttribute("data-truth-vendas");
     post.mockRestore();
     vi.unstubAllGlobals();
   }

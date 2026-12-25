@@ -1,53 +1,26 @@
-import JSZip from "jszip";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { GET } from "@/app/api/extension/download/route";
+import { getSessionUser } from "@/lib/session";
+vi.mock("@/lib/session", () => ({getSessionUser:vi.fn(), isCliente:(u:any)=>u.role==="client"}));
 
-async function backgroundFrom(response: Response) {
-  const zip = await JSZip.loadAsync(await response.arrayBuffer());
-  return zip.file("truth-capture-extension/background.js")!.async("text");
-}
+test("somente equipe interna baixa a última versão estável, sem guardar redirect antigo", async () => {
+  vi.mocked(getSessionUser).mockResolvedValueOnce(null).mockResolvedValueOnce({role:"client"} as any).mockResolvedValueOnce({role:"admin"} as any);
+  expect((await GET(new Request("https://app.test/api/extension/download"))).status).toBe(401);
+  expect((await GET(new Request("https://app.test/api/extension/download"))).status).toBe(403);
+  const download = await GET(new Request("https://app.test/api/extension/download"));
+  expect(download.status).toBe(307);
+  expect(download.headers.get("location")).toBe("https://github.com/FilipeSodreTruth/truth-vendas/releases/latest/download/truth-vendas.zip");
+  expect(download.headers.get("cache-control")).toContain("no-store");
+});
 
-afterEach(() => vi.unstubAllEnvs());
-
-describe("GET /api/extension/download", () => {
-  it("injeta somente a origem HTTPS normalizada configurada no pacote de producao", async () => {
-    vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("APP_BASE_URL", "https://app.example/some/path");
-
-    const response = await GET();
-    const background = await backgroundFrom(response);
-
-    expect(response.status).toBe(200);
-    expect(background).toContain('const OPPORTUNITY_TRUSTED_ORIGIN = "https://app.example";');
-    expect(background).not.toContain("__TRUTH_OPPORTUNITY_TRUSTED_ORIGIN__");
-    expect(background).not.toContain("some/path");
-    expect(background).not.toContain("unrelated.example");
-  });
-
-  it.each(["", "notaurl", "http://app.example", "https://app.example?token=x"])(
-    "falha com configuracao de producao insegura %j sem vazar detalhe",
-    async (baseUrl) => {
-      vi.stubEnv("NODE_ENV", "production");
-      vi.stubEnv("APP_BASE_URL", baseUrl);
-
-      const response = await GET();
-
-      expect(response.status).toBe(500);
-      await expect(response.json()).resolves.toEqual({
-        ok: false,
-        error: "Falha ao configurar o pacote da extensao."
-      });
-    }
-  );
-
-  it("aceita em desenvolvimento somente APP_BASE_URL local explicita", async () => {
-    vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("APP_BASE_URL", "http://127.0.0.1:3001");
-
-    const response = await GET();
-    const background = await backgroundFrom(response);
-
-    expect(response.status).toBe(200);
-    expect(background).toContain('const OPPORTUNITY_TRUSTED_ORIGIN = "http://127.0.0.1:3001";');
-  });
+test("avisa a versão publicada apenas se o ZIP estiver disponível", async () => {
+  vi.mocked(getSessionUser).mockResolvedValue({role:"admin"} as any);
+  const info = () => GET(new Request("https://app.test/api/extension/download?version=1"));
+  const fetchRelease = vi.fn().mockResolvedValueOnce(Response.json({tag_name:"v3.1.0",assets:[{name:"truth-vendas.zip"}]}))
+    .mockResolvedValueOnce(Response.json({tag_name:"v3.2.0",assets:[]}));
+  vi.stubGlobal("fetch",fetchRelease);
+  try {
+    expect(await (await info()).json()).toEqual({version:"3.1.0"});
+    expect(await (await info()).json()).toEqual({version:null});
+  } finally { vi.unstubAllGlobals(); }
 });

@@ -48,7 +48,6 @@ import PricingPage from "@/app/precificacao/page";
 import { BlingPricePublisher } from "@/components/BlingPricePublisher";
 import { MlPricingPanel } from "@/components/MlPricingPanel";
 import { PricingCompetitorSetQueue } from "@/components/PricingCompetitorSetQueue";
-import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { PricingMarketplaceTabs } from "@/components/PricingMarketplaceTabs";
 import {
   PricingDecisionTable,
@@ -1518,7 +1517,6 @@ describe("interface de precificacao por marketplace", () => {
     // 5 fundiu ele no MlPricingPanel) - checar a ausencia de MlPricingPanel
     // ja cobre "nenhum recurso exclusivo do ML" nessa aba.
     expect(hasComponent(page, MlPricingPanel)).toBe(false);
-    expect(hasComponent(page, PricingExtensionInstall)).toBe(false);
     expect(hasComponent(page, PricingCompetitorSetQueue)).toBe(false);
     expect(hasComponent(page, MlCategoryConfirmation)).toBe(false);
     expect(marketplaceConfigFindUnique).toHaveBeenCalledWith({

@@ -9,7 +9,6 @@ import { SESSION_COOKIE, verifyToken } from "@/lib/auth-token";
 // - /api/codex/layout-spend: mesma ideia - a maquina de quem faz layout Nuvemshop
 //   nao tem sessao nem projeto no app, e a rota se protege sozinha pelo header
 //   X-Gasto-Token (GASTO_LAYOUT_TOKEN);
-// - rotas de callback da extensao Chrome: validadas por token proprio na query.
 const PUBLIC_PATHS = new Set([
   "/api/health",
   "/login",
@@ -21,10 +20,6 @@ const PUBLIC_PATHS = new Set([
   "/api/codex/layout-spend",
   // Servidor do CRM: a rota valida CRM_API_SECRET por conta propria.
   "/api/crm"
-]);
-const EXTENSION_PATHS = new Set([
-  "/api/pricing/competitors/browser-search",
-  "/api/curation/browser-source"
 ]);
 // Rotas do robo de imagens (roda no PC do cliente): token proprio na query, scope "robot".
 const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload", "/api/images/usage", "/api/images/robot-error", "/api/images/claim", "/api/images/art-direction", "/api/images/style-brief", "/api/images/report-block", "/api/images/robot-scripts", "/api/images/robot-installer"]);
@@ -41,26 +36,6 @@ export async function middleware(request: NextRequest) {
   if (/^\/revisao\/[a-z0-9]+(?:\/(?:entrar|acoes))?$/.test(pathname)) return NextResponse.next();
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
 
-  const extensionRequirement = extensionRequirementForPath(pathname);
-  if (extensionRequirement) {
-    const token = extensionRequirement.bearer
-      ? bearerToken(request.headers.get("authorization"))
-      : request.nextUrl.searchParams.get("token") || "";
-    const payload = await verifyToken(token);
-    if (
-      payload?.scope === extensionRequirement.scope &&
-      (
-        !extensionRequirement.competitorMode ||
-        payload.competitorMode === extensionRequirement.competitorMode
-      )
-    ) {
-      return NextResponse.next();
-    }
-    return NextResponse.json(
-      { ok: false, error: "Token da extensao invalido ou expirado. Volte ao app e monte a fila novamente." },
-      { status: 401 }
-    );
-  }
 
   if (ROBOT_PATHS.has(pathname) || ROBOT_PATH_PATTERNS.some((padrao) => padrao.test(pathname))) {
     const token = request.nextUrl.searchParams.get("token") || "";
@@ -88,28 +63,6 @@ export async function middleware(request: NextRequest) {
   const project = pathname === "/portal" && request.nextUrl.searchParams.get("project");
   if (pathname !== "/") loginUrl.searchParams.set("next", project ? `/portal?project=${encodeURIComponent(project)}` : pathname);
   return NextResponse.redirect(loginUrl);
-}
-
-function extensionRequirementForPath(pathname: string) {
-  if (/^\/api\/products\/[^/]+\/ml-competitors\/browser-select$/.test(pathname)) {
-    return { scope: "extension_pricing_competitors" as const, competitorMode: "select" as const };
-  }
-  if (/^\/api\/products\/[^/]+\/ml-competitors\/browser-refresh$/.test(pathname)) {
-    return { scope: "extension_pricing_competitors" as const, competitorMode: "refresh" as const };
-  }
-  if (/^\/api\/opportunities\/items\/[^/]+\/browser-capture$/.test(pathname)) {
-    return { scope: "extension_opportunity_research" as const, bearer: true as const };
-  }
-  if (pathname === "/api/pricing/simulate-competitors/capture") {
-    return { scope: "extension_pricing_simulation" as const };
-  }
-  if (EXTENSION_PATHS.has(pathname)) return { scope: "extension" as const };
-  return null;
-}
-
-function bearerToken(value: string | null) {
-  const match = /^Bearer ([^\s]+)$/.exec(value || "");
-  return match?.[1] || "";
 }
 
 export const config = {

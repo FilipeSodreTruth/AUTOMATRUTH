@@ -73,7 +73,7 @@ function buildVerdict(report: Record<string, any>) {
   if (site?.ok && site.count > 0) {
     verdict.push("OK: /sites/MLB/search funciona com este token — estrategia (c) do pipeline e viavel.");
   } else {
-    verdict.push(`FALHA: /sites/MLB/search retornou HTTP ${site?.httpStatus} — usar catalogo + extensao como fonte de anuncios.`);
+    verdict.push(`FALHA: /sites/MLB/search retornou HTTP ${site?.httpStatus} — usar catalogo como fonte de anuncios.`);
   }
   if (siteCat?.ok && siteCat.count > 0) {
     verdict.push("OK: busca com filtro de categoria funciona.");

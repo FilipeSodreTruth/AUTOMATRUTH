@@ -17,6 +17,7 @@ import { Button, Input, Select } from "@/components/ui";
 import { Comparison } from "./MeetingResult";
 import { CatalogImport, CatalogPresentation, CatalogTable } from "./MeetingCatalog";
 import { MeetingHistory } from "./MeetingHistory";
+import { MeetingExtension } from "./MeetingExtension";
 import { CatalogSearch, ResearchResults } from "./MeetingResearch";
 import { mergeCapture } from "@/lib/meeting-research";
 import { catalogProduct } from "@/lib/meeting-catalog";
@@ -665,6 +666,7 @@ function Editor({
           )}
         </div>
       </div>
+      <MeetingExtension />
       {notice && (
         <div
           className="flex items-center justify-between gap-2 rounded-control bg-panel-inset px-4 text-sm"

@@ -347,16 +347,6 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
     finally { setBusy(null); }
   }
 
-  async function openCapture() {
-    setBusy("capture"); setMessage(null);
-    try {
-      const body = await request(`/api/opportunities/items/${item.id}/browser-session`, { method: "POST" });
-      window.open(body.searchUrl, "_blank", "noopener,noreferrer");
-      setMessage("Captura aberta em uma nova aba; mantenha a extensão administrativa ativa.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Falha ao abrir captura."); }
-    finally { setBusy(null); }
-  }
-
   async function review(comparableId: string, included: boolean) {
     const reason = reasons[comparableId]?.trim();
     if (!reason) { setMessage("Escreva um motivo significativo antes de revisar o comparável."); return; }
@@ -543,7 +533,7 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
       <Panel className="p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="text-lg font-semibold">Evidência oficial e capturas</h2><p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Metadados de proveniência; payloads brutos não são carregados por padrão.</p></div>
-          <div className="flex flex-wrap gap-2"><Button type="button" onClick={() => void runResearch()} disabled={busy !== null || !editable}>Executar pesquisa</Button><Button type="button" variant="secondary" onClick={() => void openCapture()} disabled={busy !== null || !editable}>Abrir captura</Button></div>
+          <div className="flex flex-wrap gap-2"><Button type="button" onClick={() => void runResearch()} disabled={busy !== null || !editable}>Executar pesquisa</Button></div>
         </div>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[780px] text-left text-sm">

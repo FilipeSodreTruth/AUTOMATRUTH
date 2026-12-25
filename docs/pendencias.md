@@ -19,5 +19,9 @@ Tiradas do `HANDOFF.md` em 2026-12-25. Não dá para confirmar pelo código se j
 - [ ] Apagar o produto de teste no Bling.
 - [ ] Cadastrar os e-mails de cobrança dos times 1 e 2.
 
-## Falha conhecida
-- [ ] Foto servida como `application/octet-stream` é recusada (`lib/image-rehost.ts`).
+## Verificações de 25/12
+
+- A equipe instala a Truth Vendas pela Pré-venda. O download acompanha a última versão estável de [truth-vendas](https://github.com/FilipeSodreTruth/truth-vendas/releases/latest). Remover a antiga Truth Capture de cada perfil do Chrome.
+- Para verificar o site com sessão administrativa, abrir `/api/admin/runtime-diagnostics?infra=1`. Conferir os limites efetivos e se o volume de imagens está montado. O worker tem ambiente próprio.
+- O servidor reconhece JPEG, PNG, WebP e GIF enviados como `application/octet-stream` após decodificar o arquivo.
+- A [tabela de preços da Amazon](https://venda.amazon.com.br/precos) confirma R$ 6,50 no DBA para preço de R$ 30,00. Há testes em R$ 29,99 e R$ 30,00.

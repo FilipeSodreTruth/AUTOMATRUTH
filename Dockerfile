@@ -23,7 +23,6 @@ COPY --from=builder /app/public ./public
 # Leituras dinâmicas do app e pacotes ZIP dos operadores.
 COPY --from=builder /app/assets ./assets
 COPY --from=builder /app/scripts ./scripts
-COPY --from=builder /app/tools/ml-pricing-extension ./tools/ml-pricing-extension
 EXPOSE 3000
 # Permite que Docker/EasyPanel verifique o processo sem login e sem banco.
 #
