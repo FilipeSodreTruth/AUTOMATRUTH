@@ -490,3 +490,24 @@ function collectCodexImageInner({ codexBin, entry, startMs, antes }, res) {
   }
   return { ok: true, path: found[0].path, usage };
 }
+// Reenvia os mesmos bytes. O servidor identifica a entrega pela reivindicação.
+export async function uploadWithRetry(send, wait, guarded = true) {
+  for (let attempt = 0; ; attempt++) {
+    let failure;
+    try {
+      const response = await send(AbortSignal.timeout(120000));
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result.ok) return result;
+      failure = new Error(result.error || "HTTP " + response.status);
+      if (![408, 429, 500, 502, 503, 504].includes(response.status) || !guarded || attempt >= 2) {
+        return { ...result, ok: false, status: response.status };
+      }
+    } catch (error) {
+      failure = error;
+    }
+    if (!guarded || attempt >= 2) throw failure;
+    const delay = [5000, 15000][attempt];
+    console.warn("    " + failure.message + " — reenviando a mesma foto em " + delay/1000 + "s");
+    await wait(delay);
+  }
+}

@@ -188,3 +188,13 @@ describe('API pública de imagens do conjunto Móveis', () => {
     expect((await reviewSlot(slots[1],'approved')).status).toBe(200); expect(h.rows.get(slots[1]).status).toBe('approved');
   });
 });
+
+it("reconhece reenvio após timeout sem substituir foto já aprovada", async () => {
+  seed(slots[5], {});
+  expect((await deliver(slots[5])).status).toBe(200);
+  h.rows.get(slots[5]).status = "approved";
+  expect((await deliver(slots[5])).status).toBe(200);
+  expect(h.upload).toHaveBeenCalledTimes(1);
+  expect(h.rows.get(slots[5]).status).toBe("approved");
+  expect((await deliver(slots[5], { generationId: "generate:another" })).status).toBe(409);
+});
