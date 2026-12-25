@@ -9,6 +9,11 @@ export type PatchNote = {
 // refactor nao entram. Mais recente PRIMEIRO; 1-2 frases, sem termo tecnico.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-12-25",
+    title: "Envio de várias fotos em sequência",
+    description: "Fotos próprias, referências e extras agora são enviadas uma por vez. Se o envio parar, a tela mostra qual arquivo falhou e quantas fotos já foram salvas."
+  },
+  {
     date: "2026-12-24",
     title: "Revisão do cadastro com apontamentos",
     description: "O gestor agora revisa os anúncios no formato da vitrine e aponta o que corrigir em cada título, descrição ou foto. Os pedidos aparecem no topo do produto, e o cliente aprova pela própria vitrine depois da aprovação interna."
