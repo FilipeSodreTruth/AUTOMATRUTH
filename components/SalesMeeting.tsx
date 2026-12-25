@@ -33,7 +33,7 @@ import {
 } from "@/lib/meeting-tax";
 import { MeetingSearch } from "@/components/MeetingSearch";
 import { benchmark, references } from "@/lib/meeting-benchmark";
-import { compareMarkets } from "@/lib/meeting-comparison";
+import { compareMarkets, salesPlan } from "@/lib/meeting-comparison";
 import { MeetingComparison, ChannelCatalog } from "./MeetingComparison";
 import { AmazonCosts, ChannelCosts, MeetingChannels } from "./MeetingChannels";
 import { markets, type Market } from "@/lib/meeting-market";
@@ -613,6 +613,14 @@ function Editor({
               <Button className="justify-start rounded-lg px-3 text-ink" variant="ghost" onClick={save}>
                 <Save size={16} />
                 Salvar reunião
+              </Button>
+              <Button className="justify-start rounded-lg px-3 text-ink" variant="ghost"
+                onClick={() => {
+                  const csv = salesPlan(data,products.map((_,i)=>pairs[i]?.main));
+                  download(new Blob([csv],{type:"text/csv;charset=utf-8"}),"plano-comercial.csv");
+                  setNotice("Plano exportado com as margens e pendências por produto e canal.");
+                }}>
+                <FileDown size={16} /> Plano comercial CSV
               </Button>
               <Button
                 className="justify-start rounded-lg px-3 text-ink"

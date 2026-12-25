@@ -121,11 +121,11 @@ export function CatalogImport({ room, add, market = "mercado_livre" }: ImportPro
               <strong className="max-w-full break-words text-sm">
                 {file?.name || "Escolher arquivo do fornecedor"}
               </strong>
-              <span className="text-xs text-muted">Excel (.xlsx), CSV ou PDF · até 10 MB</span>
+              <span className="text-xs text-muted">Excel (.xlsx), CSV, PDF, Word (.docx), JPG ou PNG · até 10 MB</span>
               <input
                 className="sr-only"
                 type="file"
-                accept=".xlsx,.csv,.pdf"
+                accept=".xlsx,.csv,.pdf,.docx,.jpg,.jpeg,.png"
                 disabled={busy}
                 onChange={(e) => {
                   choose(e.target.files?.[0]);
@@ -135,7 +135,7 @@ export function CatalogImport({ room, add, market = "mercado_livre" }: ImportPro
               />
             </label>
             <p className="text-sm">
-              Use as colunas Produto e Custo. SKU e Preço de venda são opcionais. Um preço único sem indicação
+              Use as colunas Produto e Custo. No Word, use tabelas ou tabulações. Envie fotos separadamente. SKU e Preço de venda são opcionais. Um preço único sem indicação
               de venda será tratado como custo.
             </p>
             <a
@@ -167,19 +167,18 @@ export function CatalogImport({ room, add, market = "mercado_livre" }: ImportPro
               <div className="mt-2 space-y-1 text-xs leading-relaxed text-muted" aria-live="polite">
                 {mode === "local" ? (
                   <p>
-                    O AutomaTruth lê planilhas e PDFs com texto sem enviar o arquivo à IA. Fotos e páginas
+                    O AutomaTruth lê tabelas do Word, planilhas e PDFs com texto sem enviar o arquivo à IA. Fotos e páginas
                     escaneadas precisam de leitura visual.
                   </p>
                 ) : (
                   <>
                     {mode === "auto" ? (
                       <p>
-                        O AutomaTruth lê as abas organizadas no servidor, sem gastar créditos. Somente PDFs e
-                        abas sem padrão são enviados à IA.
+                        O AutomaTruth lê as abas organizadas no servidor, sem gastar créditos. Fotos, PDFs e tabelas ou textos sem padrão são enviados à IA.
                       </p>
                     ) : (
                       <p>
-                        Envia à IA as páginas do PDF ou as células visíveis da planilha, inclusive as que têm
+                        Envia à IA a foto, páginas do PDF, texto do Word ou células visíveis da planilha, inclusive as que têm
                         cabeçalho reconhecido.
                       </p>
                     )}

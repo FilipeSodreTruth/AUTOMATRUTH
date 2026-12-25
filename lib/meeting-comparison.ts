@@ -72,3 +72,23 @@ export function catalogTerms(items: CatalogComparison) {
       (approximate ? " · Maior tarifa regional por falta de origem" : "")
   ];
 }
+
+// Uma linha por produto e canal, inclusive quando faltam dados para cotar.
+export function salesPlan(data: Meeting, quotes: (QuoteSet | undefined)[]) {
+  const cell = (value: string | number) => {
+    const s = typeof value === "number" ? value.toFixed(2).replace(".", ",")
+      : value.replace(/^([\s\uFEFF]*[=+@-])/, "'$1");
+    return '"' + s.replace(/"/g, '""') + '"';
+  };
+  const rows = data.products.flatMap((p,i) => compareMarkets(data,p,quotes[i]).map(c=>{
+    const r = c.result;
+    const action = !r ? c.reason : p.catalog?.simulated ? "Confirmar preço de venda" :
+      r.contribution < 0 ? "Renegociar custo ou preço" :
+      c.meets ? "Validar condições com o cliente" : "Rever margem e meta";
+    return [p.catalog?.sku || "",p.scenario.name,markets[c.market],c.detail,
+      p.catalog?.simulated ? "Simulado" : "Informado",r?.price ?? "",r?.contribution ?? "",
+      r?.margin ?? "",p.scenario.goal,action,c.analysis.packageNote || ""];
+  }));
+  return "\uFEFF"+[["SKU","Produto","Canal","Condição","Preço","Venda (R$)","Sobra (R$)","Margem (%)","Meta (%)","Próximo passo","Embalagem"],...rows]
+    .map(row=>row.map(cell).join(";")).join("\r\n");
+}

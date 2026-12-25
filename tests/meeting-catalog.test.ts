@@ -276,3 +276,30 @@ test("não envia o conteúdo das colunas e linhas ocultas do Excel para a IA", a
   expect(data.ok).toBe(true);
   expect(requests()[0].messages[1].content).not.toMatch(/privada|gerência|Outro|Interno/);
 });
+
+test.each(["png", "jpg"])("foto %s só usa IA após validar e reduzir a imagem", async ext => {
+  const { default: sharp } = await import("sharp");
+  const img = sharp({create: {width: 15, height: 20, channels: 3, background: "white"}});
+  const bytes = new Uint8Array(await (ext === "png" ? img.png() : img.jpeg()).toBuffer());
+  const { fetcher, requests } = provider();
+  expect((await upload(bytes, "lista."+ext)).error).toMatch(/IA/);
+  expect((await upload("imagem inválida", "lista."+ext, "auto")).status).toBe(400);
+  expect(fetcher).not.toHaveBeenCalled();
+  fetcher.mockResolvedValueOnce(answer([{ ...caneca, source: 1 }]));
+  const res = await upload(bytes, "lista."+ext, "auto");
+  expect(res.rows[0]).toMatchObject({name:"Caneca", cost:"10,25"});
+  expect(JSON.stringify(requests())).toContain("data:image/jpeg;base64,");
+});
+
+test("Word lê tabelas com texto fragmentado e parágrafos sem enviar à IA", async () => {
+  const {default: JSZip} = await import("jszip");
+  const zip = new JSZip();
+  const table = [["Produto","Custo"],["Café &amp; Leite","12,30"]].map(row =>
+    "<w:tr>"+row.map(cell=>"<w:tc><w:p><w:r><w:t>"+cell+"</w:t></w:r></w:p></w:tc>").join("")+"</w:tr>").join("");
+  zip.file("word/document.xml", '<w:document xmlns:w="word"><w:body><w:tbl>'+table+
+    '</w:tbl><w:p><w:r><w:t>Produto</w:t><w:tab/><w:t>Custo</w:t></w:r></w:p><w:p><w:r><w:t>Ca</w:t><w:t>neca</w:t><w:tab/><w:t>4,00</w:t></w:r></w:p></w:body></w:document>');
+  const {fetcher} = provider();
+  const res = await upload(await zip.generateAsync({type:"arraybuffer"}),"lista.docx","auto");
+  expect(res.rows).toMatchObject([{name:"Café & Leite",cost:"12,30"},{name:"Caneca",cost:"4,00"}]);
+  expect(fetcher).not.toHaveBeenCalled();
+});

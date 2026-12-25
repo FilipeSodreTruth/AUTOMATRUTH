@@ -186,3 +186,26 @@ test("histórico separado por usuário, com retomada da reunião salva", async (
     await dispose();
   }
 });
+
+test("histórico só envia uma cópia à equipe por ação explícita e retoma sem sobrescrever", async()=>{
+  const {m}=sample();
+  const {node,root,click,dispose}=mount();
+  const resume=vi.fn(()=>true);
+  const api=vi.fn(async (url:string,opts?:RequestInit)=>Response.json(url.includes("?id=")
+    ? {ok:true,meeting:m} : opts?.method==="POST" ? {ok:true,id:"a"} :
+      {ok:true,team:"Comercial",entries:[{key:"a",name:"Cliente compartilhado",cnpj:"",at:1,total:1,author:"Ana",mine:false}]}));
+  vi.stubGlobal("fetch",api);
+  try{
+    await act(async()=>root.render(React.createElement(MeetingHistory,{owner:"A",data:m,resume})));
+    await click("Histórico");
+    expect(api).not.toHaveBeenCalled();
+    await click("Minha equipe");
+    expect(node.textContent).toContain("Comercial");
+    expect(node.querySelector('[aria-label^="Excluir reunião"]')).toBeNull();
+    await click("Compartilhar cópia");
+    expect(api.mock.calls.filter(([,o])=>o?.method==="POST")).toHaveLength(1);
+    await act(async()=>node.querySelector<HTMLButtonElement>("li button")!.click());
+    expect(resume).toHaveBeenCalledWith(expect.objectContaining({client:"Loja piloto"}));
+    expect(localStorage.length).toBe(0);
+  } finally {await dispose();}
+});

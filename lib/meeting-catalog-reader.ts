@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+import { SaxesParser } from "saxes";
 import { Workbook } from "exceljs";
 import JSZip from "jszip";
 import { parseDelimited, detectDelimiter } from "./spreadsheet-grid";
@@ -415,12 +417,90 @@ async function sheetRows(
   return tables.flatMap((t) => bySheet.get(t.name) ?? []);
 }
 
+async function photoRows(bytes: Uint8Array, mode: ReadMode, signal: AbortSignal, reading: Reading) {
+  if (!mode) throw new CatalogError("Fotos e prints exigem IA. Escolha Automático ou envie uma planilha.");
+  const { default: sharp } = await import("sharp");
+  const png = bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71;
+  if (!png && !(bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255))
+    throw new CatalogError("Use uma foto JPG ou PNG válida.");
+  const image = sharp(bytes, { limitInputPixels: 40_000_000 });
+  const meta = await image.metadata();
+  if (!["jpeg", "png"].includes(meta.format) || (meta.pages ?? 1) > 1)
+    throw new CatalogError("Envie uma foto estática em JPG ou PNG.");
+  // Reencodar também remove metadados de câmera e localização.
+  const jpeg = await image.rotate().resize(2200, 2200, {fit:"inside", withoutEnlargement:true})
+    .flatten({background:"white"}).jpeg({quality:90}).toBuffer();
+  const items = await aiRows({ images: ["data:image/jpeg;base64," + jpeg.toString("base64")] }, signal, reading);
+  return items.map(({row}) => ({...row, source: "Foto · IA"}));
+}
+
+async function wordTables(bytes: Uint8Array, warnings: Set<string>) {
+  const zip = await JSZip.loadAsync(bytes);
+  const doc = zip.file("word/document.xml");
+  if (!doc) throw new CatalogError("Documento Word inválido. Salve em DOCX sem senha.");
+  const tables: {name:string; rows:string[][]}[] = [];
+  let row: string[] = [], rows: string[][] = [], text = "", cell = "";
+  let inTable = false, inText = false, deleted = 0, count = 0, size = 0;
+  function flush() {
+    if (rows.length) tables.push({name:"Word " + (tables.length + 1), rows});
+    rows = [];
+  }
+  function add(values: string[]) {
+    if (++count > 5000 || values.length > 200) throw new CatalogError("Divida o documento em arquivos menores.");
+    rows.push(values);
+  }
+  const parser = new SaxesParser({xmlns:true});
+  parser.on("doctype", () => {throw new CatalogError("Documento Word inválido.");});
+  parser.on("opentag", ({ local }) => {
+    if (local === "del") deleted++;
+    if (deleted) return;
+    if (local === "tbl") {
+      if (inTable) throw new CatalogError("Exporte tabelas aninhadas em CSV.");
+      flush();
+      inTable = true;
+    }
+    if (local === "tr") row = [];
+    if (local === "tc") cell = "";
+    if (local === "t") inText = true;
+    if (local === "tab") text += "\t";
+    if (local === "drawing" || local === "pict") warnings.add("Imagens do Word foram ignoradas. Envie-as como JPG ou PNG.");
+  });
+  parser.on("text", value => { if (inText && !deleted) text += value; });
+  parser.on("closetag", ({local}) => {
+    if (local === "del") { deleted--; return; }
+    if (deleted) return;
+    if (local === "t") inText = false;
+    if (local === "p") {
+      if (inTable) cell += " " + text;
+      else if (text.trim()) add(text.split(/\t|;/).map(v=>v.trim()));
+      text = "";
+    }
+    if (local === "tc") row.push(cell.trim());
+    if (local === "tr") add(row);
+    if (local === "tbl") { flush(); inTable = false; }
+  });
+  // Ler apenas o texto principal, sem carregar anexos ou seguir links externos.
+  const decoder = new TextDecoder();
+  for await (const chunk of new Readable().wrap(doc.nodeStream())) {
+    size += chunk.length;
+    if (size > 8_000_000) throw new CatalogError("Documento Word muito grande. Divida o catálogo.");
+    parser.write(decoder.decode(Buffer.from(chunk), {stream:true}));
+  }
+  parser.write(decoder.decode()).close();
+  flush();
+  return tables;
+}
+
 export async function readCatalog(file: File, mode: ReadMode, signal: AbortSignal) {
   const warnings = new Set<string>();
   const readers = new Set<string>();
   const reading = { warnings, readers };
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const rows = /\.pdf$/i.test(file.name)
+  const rows = /\.(jpe?g|png)$/i.test(file.name)
+    ? await photoRows(bytes, mode, signal, reading)
+    : /\.docx$/i.test(file.name)
+    ? await sheetRows(await wordTables(bytes, warnings), mode, signal, reading)
+    : /\.pdf$/i.test(file.name)
     ? await pdfRows(bytes, mode !== false, reading, signal)
     : await sheetRows(await sheets(bytes, /\.xlsx$/i.test(file.name)), mode, signal, reading);
   if (!rows.length)

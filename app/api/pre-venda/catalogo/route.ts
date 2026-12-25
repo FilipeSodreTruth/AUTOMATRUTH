@@ -10,8 +10,8 @@ export async function POST(request: Request) {
   try {
     const form = await request.formData();
     const file = form.get("file");
-    if (!file || typeof file === "string" || !file.size || !/\.(pdf|xlsx|csv)$/i.test(file.name))
-      return error("Escolha um arquivo PDF, XLSX ou CSV.");
+    if (!file || typeof file === "string" || !file.size || !/\.(pdf|xlsx|csv|docx|jpe?g|png)$/i.test(file.name))
+      return error("Escolha um arquivo PDF, XLSX, CSV, DOCX, JPG ou PNG.");
     if (file.size > maxSize) return error("Use até 10 MB.", 413);
     const ai = form.get("ai");
     return Response.json(

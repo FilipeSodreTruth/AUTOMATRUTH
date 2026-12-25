@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
     middlewareClientMaxBodySize: "50mb"
   },
   output: "standalone",
+  outputFileTracingIncludes: {
+    "/api/pre-venda/catalogo": ["./node_modules/pdfjs-dist/standard_fonts/*"]
+  },
   outputFileTracingRoot: process.cwd(),
   // satori/resvg/sharp tem binario NATIVO (.node). Antes so o worker de imagens
   // os usava (fora do webpack), mas a tabela de medidas do conjunto roupa e
