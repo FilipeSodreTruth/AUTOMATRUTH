@@ -10,6 +10,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-12-25",
+    title: "Centavos no plano comercial",
+    description: "O CSV da Pré-venda agora arredonda a sobra por venda da mesma forma que a tela e o PDF."
+  },
+  {
+    date: "2026-12-25",
     title: "Compartilhe uma simulação com sua equipe",
     description: "No Histórico da Pré-venda, escolha Minha equipe para compartilhar uma cópia. Em Arquivo, baixe o plano comercial com margens e próximos passos por produto e canal."
   },

@@ -57,3 +57,12 @@ test("plano comercial discrimina os quatro canais e não executa fórmulas do ca
   expect(csv).toContain("Confira os impostos");
   expect(csv).toContain("Amazon");
 });
+
+test("plano comercial arredonda a sobra de 18,915 como a tela e o PDF", () => {
+  const meeting = newMeeting();
+  Object.assign(meeting.fiscal, { mode: "manual", manual: "5" });
+  Object.assign(meeting.products[0].scenario, { name: "Garrafa térmica", price: "69,90", cost: "25,00" });
+  const quote = { free: true, weight: 450, total: 8.04, commission: 11.5, fee: 0, freight: 14.45 };
+  const csv = salesPlan(meeting, [{ rows: { "69.9": quote }, options: {} }]);
+  expect(csv.split("\r\n")[1]).toContain('"69,90";"18,92";"27,06"');
+});

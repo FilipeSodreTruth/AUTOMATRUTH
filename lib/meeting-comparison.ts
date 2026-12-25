@@ -75,8 +75,12 @@ export function catalogTerms(items: CatalogComparison) {
 
 // Uma linha por produto e canal, inclusive quando faltam dados para cotar.
 export function salesPlan(data: Meeting, quotes: (QuoteSet | undefined)[]) {
+  // Mesmo arredondamento de money() na tela e no PDF, sem símbolo nem separador de milhar.
+  const decimal = new Intl.NumberFormat("pt-BR", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false
+  });
   const cell = (value: string | number) => {
-    const s = typeof value === "number" ? value.toFixed(2).replace(".", ",")
+    const s = typeof value === "number" ? decimal.format(value)
       : value.replace(/^([\s\uFEFF]*[=+@-])/, "'$1");
     return '"' + s.replace(/"/g, '""') + '"';
   };
