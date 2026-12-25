@@ -56,7 +56,10 @@ describe("POST /api/products/[id]/ai-reference-images", () => {
   it('recusa foto acima de 50 MiB com 413 sem hospedar ou alterar referências', async () => {
     const form = new FormData();
     form.append('files', new File([new Uint8Array(51 * 1024 * 1024)], 'foto.jpg', { type: 'image/jpeg' }));
-    const res = await POST(new Request('http://localhost/api', { method: 'POST', body: form }), params);
+    const encoded = new Response(form);
+    const res = await POST(new Request('http://localhost/api', {
+      method: 'POST', headers: encoded.headers, body: await encoded.arrayBuffer()
+    }), params);
     expect(res.status).toBe(413);
     expect(uploadImage).not.toHaveBeenCalled();
     expect(productUpdate).not.toHaveBeenCalled();

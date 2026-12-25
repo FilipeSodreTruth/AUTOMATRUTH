@@ -32,7 +32,11 @@ describe('multipart limitado', () => {
     expect(files[0].size).toBe(11 * 1024 * 1024);
   });
   it('contabiliza o envelope multipart no limite de 50 MiB', async () => {
-    await expect(readImageUpload(multipart(50 * 1024 * 1024))).rejects.toMatchObject({ status: 413 });
+    // O servidor recebe bytes prontos. Cancelar a serialização do FormData
+    // enquanto o Undici ainda escreve o corpo gera ERR_INVALID_STATE no Node 24.
+    const form = multipart(50 * 1024 * 1024);
+    const request = new Request(form.url, { method: 'POST', headers: form.headers, body: await form.arrayBuffer() });
+    await expect(readImageUpload(request)).rejects.toMatchObject({ status: 413 });
   });
   it('mede o stream sem confiar no Content-Length', async () => {
     const request = new Request('http://app.test/upload', {
