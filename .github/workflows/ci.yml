@@ -15,6 +15,8 @@ jobs:
     name: typecheck-e-testes
     runs-on: ubuntu-latest
     env:
+      # Usa os pacotes já baixados pelo setup-node. Downloads ausentes e auditoria continuam online.
+      npm_config_prefer_offline: "true"
       # URL dummy: prisma generate e os testes unitarios nao conectam em banco.
       DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci"
       DIRECT_URL: "postgresql://ci:ci@localhost:5432/ci"
