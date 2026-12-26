@@ -12,9 +12,15 @@ permissions:
 
 jobs:
   build:
-    name: typecheck-e-testes
+    name: validar (${{ matrix.check }})
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [typescript, vitest, next]
     runs-on: ubuntu-latest
     env:
+      # Usa os pacotes já baixados pelo setup-node. Downloads ausentes e auditoria continuam online.
+      npm_config_prefer_offline: "true"
       # URL dummy: prisma generate e os testes unitarios nao conectam em banco.
       DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci"
       DIRECT_URL: "postgresql://ci:ci@localhost:5432/ci"
@@ -25,30 +31,26 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx prisma generate
-      - run: npx tsc --noEmit
-      - run: npm test
-      - run: npm run build
+      # O build já executa prisma generate antes de compilar.
+      - if: matrix.check != 'next'
+        run: npx prisma generate
+      - if: matrix.check == 'typescript'
+        run: npx tsc --noEmit
+      - if: matrix.check == 'vitest'
+        run: npm test
+      - if: matrix.check == 'next'
+        run: npm run build
 
   docker:
     name: imagem-web
-    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    concurrency:
-      group: imagem-web-${{ github.ref }}
-      cancel-in-progress: false
-      queue: max
-    permissions:
-      contents: read
-      packages: write
+    outputs:
+      image-id: ${{ steps.bundle.outputs.id }}
     steps:
       - uses: actions/checkout@v4
-      - name: Definir referência da imagem
-        id: image
-        env:
-          REPOSITORY: ${{ github.repository }}
-        run: echo "name=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+        with:
+          persist-credentials: false
       - name: Configurar Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       # Só a etapa estável de instalação alimenta o cache compartilhado.
@@ -89,6 +91,51 @@ jobs:
         run: |
           docker logs automatruth-smoke 2>/dev/null || true
           docker rm --force automatruth-smoke 2>/dev/null || true
+      # Só a main transfere a imagem. Nenhum job de PR pode publicar pacotes.
+      - name: Empacotar a imagem já testada
+        id: bundle
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          echo "id=$(docker image inspect automatruth:ci --format '{{.Id}}')" >> "$GITHUB_OUTPUT"
+          docker save automatruth:ci | zstd -T0 -1 -o "$RUNNER_TEMP/web.tar.zst"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.bundle.outcome == 'success'
+        with:
+          name: web-${{ github.sha }}
+          path: ${{ runner.temp }}/web.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  release:
+    needs: [build, docker]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: imagem-web-${{ github.ref }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: web-${{ github.sha }}
+          path: ${{ runner.temp }}
+      - name: Conferir a identidade da imagem testada
+        env:
+          EXPECTED_ID: ${{ needs.docker.outputs.image-id }}
+        run: |
+          zstd -dc "$RUNNER_TEMP/web.tar.zst" | docker load
+          test "$(docker image inspect automatruth:ci --format '{{.Id}}')" = "$EXPECTED_ID"
+      - name: Definir referência da imagem
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: echo "name=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
       - name: Confirmar que main ainda aponta para este commit
         id: release
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -130,3 +177,16 @@ jobs:
         run: |
           test -n "$DEPLOY_URL" || { echo 'Configure o secret EASYPANEL_DEPLOY_URL.'; exit 1; }
           curl --fail --silent --show-error --max-time 30 "$DEPLOY_URL" > /dev/null
+
+  # Nome estável exigido pelas regras da main. Um job ignorado não pode liberar o PR.
+  gate:
+    name: typecheck-e-testes
+    needs: [build, docker]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Exigir todas as validações e a imagem testada
+        run: |
+          test "${{ needs.build.result }}" = success
+          test "${{ needs.docker.result }}" = success
