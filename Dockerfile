@@ -1,10 +1,12 @@
-FROM node:20-bookworm-slim AS builder
+FROM node:20-bookworm-slim AS deps
 RUN apt-get update && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
-COPY prisma ./prisma
-COPY scripts ./scripts
-RUN npm ci
+# O prepare só usa este script. O build gera o cliente com o schema atual.
+COPY scripts/setup-githooks.cjs ./scripts/
+RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true npm ci
+
+FROM deps AS builder
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 # Gerar cliente e compilar não exige acesso ao banco de produção.
