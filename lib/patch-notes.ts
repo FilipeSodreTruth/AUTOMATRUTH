@@ -10,6 +10,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-12-26",
+    title: "Ícone da Shopee",
+    description: "A sacola aparece centralizada, sem o pedaço de letra que sobrava ao lado, nos temas claro e escuro."
+  },
+  {
+    date: "2026-12-26",
     title: "Ajustes do cliente antes de enviar preços",
     description: "Quando o cliente pede ajuste, o envio daquele produto para a loja fica bloqueado. Reveja o preço e aprove uma nova proposta para liberar o envio."
   },
