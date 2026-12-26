@@ -12,7 +12,11 @@ permissions:
 
 jobs:
   build:
-    name: typecheck-e-testes
+    name: validar (${{ matrix.check }})
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [typescript, vitest, next]
     runs-on: ubuntu-latest
     env:
       # URL dummy: prisma generate e os testes unitarios nao conectam em banco.
@@ -25,10 +29,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx prisma generate
-      - run: npx tsc --noEmit
-      - run: npm test
-      - run: npm run build
+      # O build já executa prisma generate antes de compilar.
+      - if: matrix.check != 'next'
+        run: npx prisma generate
+      - if: matrix.check == 'typescript'
+        run: npx tsc --noEmit
+      - if: matrix.check == 'vitest'
+        run: npm test
+      - if: matrix.check == 'next'
+        run: npm run build
 
   docker:
     name: imagem-web
@@ -119,3 +128,16 @@ jobs:
         run: |
           test -n "$DEPLOY_URL" || { echo 'Configure o secret EASYPANEL_DEPLOY_URL.'; exit 1; }
           curl --fail --silent --show-error --max-time 30 "$DEPLOY_URL" > /dev/null
+
+  # Nome estável exigido pelas regras da main. Um job ignorado não pode liberar o PR.
+  gate:
+    name: typecheck-e-testes
+    needs: [build, docker]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Exigir todas as validações e a imagem testada
+        run: |
+          test "${{ needs.build.result }}" = success
+          test "${{ needs.docker.result }}" = success
