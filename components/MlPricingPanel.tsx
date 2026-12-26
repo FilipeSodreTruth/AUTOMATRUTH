@@ -1,7 +1,5 @@
 "use client";
 
-import { CompareButton, PriceComparison } from "@/components/pricing/PriceComparison";
-
 import { Calculator, Percent, ChevronDown, ChevronRight, Download, ImageOff, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -715,7 +713,7 @@ function DecidedMlCard({
   onCompetitorSetChange: (next: PricingCompetitorSetData) => void;
   onReviewCompetitors: () => void;
 }) {
-  const [expanded, setExpanded] = useState<"details" | "composition" | "promo" | "compare" | null>(null);
+  const [expanded, setExpanded] = useState<"details" | "composition" | "promo" | null>(null);
   const open = expanded === "details";
   const [simulatedPrice, setSimulatedPrice] = useState<number | null>(result.suggestedPrice);
   const currentCandidateContext = `${result.id}:${result.categoryRevision}`;
@@ -787,11 +785,7 @@ function DecidedMlCard({
             <Icon size={14} />{title}
           </button>
         ))}
-        {result.productReviewId && <CompareButton name={result.productName} open={expanded === "compare"}
-          toggle={() => setExpanded(expanded === "compare" ? null : "compare")} />}
       </div>
-      {expanded === "compare" && result.productReviewId &&
-        <PriceComparison key={`${currentCandidateContext}:${result.cost}`} productId={result.productReviewId} />}
       {expanded === "composition" && <MlPriceComposition result={result} />}
       {expanded === "promo" && (
         <MlCouponCalculator key={currentCandidateContext} result={result} simulatedPrice={simulatedPrice} quick />

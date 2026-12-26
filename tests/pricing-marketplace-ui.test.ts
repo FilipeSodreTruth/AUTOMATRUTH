@@ -2837,46 +2837,6 @@ describe("interface de precificacao por marketplace", () => {
     vi.useRealTimers();
   });
 
-  it.each(["ML", "Shopee", "TikTok"])("consulta só ao abrir Comparar no cartão %s e trata falha sem enviar preços", async (channel) => {
-    const mock = vi.fn(async (url: string, _init?: RequestInit) => jsonResponse(
-      url.endsWith("/comparison") ? { ok: true, cost: 50, rows: [
-        { market: "mercado_livre", date: "2026-12-24", price: 150, profit: 15, margin: 10, target: 15, changed: true },
-        { market: "shopee", reason: "Sem cálculo", price: null, margin: null, profit: null, target: null },
-        { market: "tiktok", price: 120, profit: 18, margin: 15, target: null }
-      ] } : { ok: true, config: null }
-    ));
-    vi.stubGlobal("fetch", mock);
-    const shared = {
-      projectId: "project-1",
-      manualPricingProducts: [{ id: "product-1", name: "Produto", cost: 50, sku: "P", defaultPrice: null, thumbnail: null }],
-      decidedResults: [shopeeResult()]
-    };
-    await act(async () => root.render(channel === "ML" ? createElement(MlPricingPanel, {
-      ...shared, decidedResults: [workspaceResult({ productReviewId: "product-1",
-        productReview: { blingProductId: "100", marketplacePriceApprovals: [
-          { id: "approved-a", status: "approved", approvedPriceCents: 15000 }
-        ] }
-      })], competitorProducts: []
-    }) : channel === "Shopee" ? createElement(ShopeePricingPanel, shared) : createElement(TikTokPricingPanel, shared)));
-    const button = (name: string) => Array.from(container.querySelectorAll("button")).find(b => b.textContent?.trim() === name);
-    if (!button("Comparar")) await act(async () => button("Todos")?.click());
-    expect(button("Comparar")).toBeDefined();
-    expect(mock.mock.calls.some(([url]) => url.endsWith("/comparison"))).toBe(false);
-    mock.mockClear();
-    mock.mockRejectedValueOnce(new Error("offline"));
-    await act(async () => button("Comparar")!.click());
-    await act(async () => button("Tentar novamente")!.click());
-    expect(mock).toHaveBeenCalledTimes(2);
-    expect(mock.mock.calls[1][0]).toBe("/api/pricing/products/product-1/comparison");
-    expect(mock.mock.calls[1][1]?.method ?? "GET").toBe("GET");
-    expect(container.textContent).toContain("Abaixo da meta");
-    expect(container.textContent).toContain("Sem cálculo");
-    expect(container.textContent).toContain("Custo atualizado");
-    expect(container.textContent).toContain("Sem meta");
-    await act(async () => button(channel === "ML" ? "Composição" : "Comparar")!.click());
-    expect(container.textContent).not.toContain("Abaixo da meta");
-  });
-
   it("abre composição e promoções no próprio cartão, sem salvar nem enviar ao Bling", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
       ok: true, scenarios: [{ listingTypeId: "gold_special", suggestedPrice: 120, netProfit: 19.2, netMarginPercent: 16 }]

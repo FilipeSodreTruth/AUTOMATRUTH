@@ -1,11 +1,9 @@
-import { persistedPresentation, toCents, percentToBps } from "@/lib/pricing-saved-presentation";
 import {
   evaluateShopeePrice,
   type ShopeeScenario,
   type ShopeeSellerType
 } from "@/lib/shopee-pricing";
 import { money } from "@/lib/utils";
-export { persistedPresentation };
 
 export type ShopeeApproval = {
   id: string;
@@ -88,6 +86,35 @@ export function presentationFor(
   return persistedPresentation(result, costCents);
 }
 
+export function persistedPresentation(
+  result: ShopeePricingTableResult,
+  costCentsOverride?: number | null
+): Presentation | null {
+  const priceCents = toCents(result.suggestedPrice);
+  const costCents = costCentsOverride !== undefined ? costCentsOverride : toCents(result.cost);
+  if (priceCents == null || priceCents <= 0) return null;
+  const feeBreakdown = parseFeeBreakdown(result.rawMarketplaceFee);
+  const marketplaceFeeCents = feeBreakdown?.totalFeeCents ??
+    (toCents(result.marketplaceFeeAmount) ?? 0) +
+      (toCents(result.fixedFeeAmount) ?? 0);
+  const totalFeeCents =
+    marketplaceFeeCents +
+    roundedPercentAmount(priceCents, result.taxPercent) +
+    roundedPercentAmount(priceCents, result.extraPercent) +
+    (toCents(result.extraFixedFee) ?? 0) +
+    (toCents(result.shippingCostAmount) ?? 0);
+  const netReceivableCents = priceCents - totalFeeCents;
+  const profitCents = costCents != null ? netReceivableCents - costCents : null;
+  return {
+    priceCents,
+    totalFeeCents,
+    netReceivableCents,
+    profitCents,
+    marginBps: profitCents != null ? Math.round(profitCents * 10_000 / priceCents) : null,
+    scenario: null
+  };
+}
+
 export function approvalsFromResults(
   results: ShopeePricingTableResult[]
 ): Record<string, ShopeeApproval> {
@@ -135,6 +162,21 @@ export function approvalSituation({
   return { label: "Aprovado", color: "var(--ok)" };
 }
 
+function parseFeeBreakdown(
+  value: string | null
+): { totalFeeCents: number } | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>;
+    return Number.isSafeInteger(parsed.totalFeeCents) &&
+      (parsed.totalFeeCents as number) >= 0
+      ? { totalFeeCents: parsed.totalFeeCents as number }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function parseMoneyCents(value: string): number | null {
   const compact = value.trim().replace(/\s/g, "").replace(/[^\d,.-]/g, "");
   if (!compact) return null;
@@ -145,6 +187,21 @@ function parseMoneyCents(value: string): number | null {
   if (!Number.isFinite(parsed)) return null;
   const cents = Math.round(parsed * 100);
   return Number.isSafeInteger(cents) ? cents : null;
+}
+
+function toCents(value: number | null): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const cents = Math.round(value * 100);
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+function percentToBps(value: number | null): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return 0;
+  return Math.round(value * 100);
+}
+
+function roundedPercentAmount(priceCents: number, percent: number | null) {
+  return Math.round(priceCents * percentToBps(percent) / 10_000);
 }
 
 function normalizeSellerType(value: string | null): ShopeeSellerType {
