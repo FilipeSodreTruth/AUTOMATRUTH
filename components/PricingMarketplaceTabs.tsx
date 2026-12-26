@@ -72,18 +72,23 @@ export function MarketplaceLogo({ marketplace }: { marketplace: PricingMarketpla
     );
   }
   if (marketplace === "shopee") {
+    // No recorte de 271 px a sacola está centrada em x=110 e o texto começa em x=259.
+    // Deslocar só a imagem centraliza a sacola e deixa o texto fora da janela.
+    const centerBag = { transform: "translateX(9.4%)" };
     return (
-      <span className="h-5 w-5 shrink-0 overflow-hidden">
+      <span className="inline-block h-5 w-5 shrink-0 overflow-hidden">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/logo-shopee-preta.png"
           alt=""
+          style={centerBag}
           className="logo-light h-full w-full object-cover object-left"
         />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/logo-shopee-branca.png"
           alt=""
+          style={centerBag}
           className="logo-dark h-full w-full object-cover object-left"
         />
       </span>

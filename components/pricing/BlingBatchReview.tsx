@@ -1,5 +1,6 @@
 "use client";
 
+import { BlingRecovery } from "./BlingRecovery";
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import { Input } from "@/components/ui";
@@ -18,6 +19,9 @@ export type BatchRow = {
   skus?: string[];
   store?: number;
   error?: string;
+  priceChange?: boolean;
+  recoveryId?: string;
+  review?: { store: number; skus: string[]; changes: Change[]; prices: number[] };
   sent?: boolean;
   skip?: boolean;
 };
@@ -45,13 +49,14 @@ function groupByProduct(rows: BatchRow[]) {
   });
 }
 
-export function BlingBatchReview({ rows, enabled, busy, toggle, filter, query, onFilter }: {
+export function BlingBatchReview({ rows, enabled, busy, toggle, filter, query, onFilter, onCheck }: {
   rows: BatchRow[];
   enabled: boolean;
   busy: boolean;
   toggle: (row: BatchRow) => void;
   filter: BatchFilter;
   query: string;
+  onCheck?: (row: BatchRow, close: boolean) => void;
   onFilter: (filter: BatchFilter, query: string) => void;
 }) {
   const [expanded, expand] = useState<string | null>(null);
@@ -140,7 +145,12 @@ export function BlingBatchReview({ rows, enabled, busy, toggle, filter, query, o
                     <div key={row.market} className="py-3">
                       <p className="font-semibold">{markets[row.market]}{row.store && " · Loja " + row.store}</p>
                       {row.error && <p className="mt-1 text-[var(--warn)]">{row.error}</p>}
-                      {row.changes?.map(change => (
+                      {row.priceChange && <a className="mt-1 inline-block font-medium text-[var(--accent)] underline"
+                        href={`/precificacao?marketplace=${row.market}&ajuste=${encodeURIComponent(row.productId)}#ajuste-${encodeURIComponent(row.productId)}`}>
+                        Rever preço
+                      </a>}
+                      {row.recoveryId && onCheck && <BlingRecovery row={row} enabled={enabled} busy={busy} onCheck={onCheck} />}
+                      {!row.error && row.changes?.map(change => (
                         <div key={change.sku} className="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-1">
                           <span className="text-[var(--muted)]">{change.sku} · {change.code} · {change.state}</span>
                           <span className="tabular-nums">{money(change.before / 100)} → <strong>{money(change.after / 100)}</strong></span>

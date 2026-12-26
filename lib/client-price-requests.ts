@@ -4,6 +4,8 @@ import { activeProject } from "./portal-access";
 
 export type PriceRequest = { market: string; priceCents: number; comment: string };
 
+export const priceChangeMessage = "O cliente pediu ajuste deste preço. Reveja e aprove uma nova proposta nesta plataforma.";
+
 export const priceRequestSelect = {
   marketplace: true, approvedAt: true,
   clientDecisions: {

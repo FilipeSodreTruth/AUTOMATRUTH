@@ -52,7 +52,7 @@ it("prévia do ML consulta publicados e pausados e o envio não toca na situaç�
   const plan = await inspect(ml, 10000);
   expect(plan[0]).toMatchObject({ state: "Pausado", code: "MLB1234", before: 11500, after: 10000 });
   expect(updates()).toHaveLength(0);
-  await applyChanges(ml, plan);
+  await applyChanges(ml, plan, async () => {});
   expect(updates()).toEqual([["/anuncios/44", { method: "PUT", retry: false, body: {
     produto: { id: 55 }, loja: { id: 5 }, integracao: { tipo: "MercadoLivre" },
     anuncioLoja: { id: "MLB1234" }, preco: { valor: 100 }
@@ -75,7 +75,7 @@ it("não escolhe vínculo ambíguo, não substitui promoção nem adivinha varia
 it("interrompe se mudou a situação ou o SKU diverge", async () => {
   const plan = await inspect(ml, 10000);
   state = 1;
-  await expect(applyChanges(ml, plan)).rejects.toThrow();
+  await expect(applyChanges(ml, plan, async () => {})).rejects.toThrow();
   await expect(inspect({ ...ml, members: [{ sku: "TEST", id: "99" }] }, 10000)).rejects.toThrow(/SKU/);
   expect(updates()).toHaveLength(0);
 });
@@ -87,10 +87,19 @@ it("na Shopee exige todos os vínculos e aplica o mesmo preço à família", asy
   noVariant = false;
   const plan = await inspect(shop, 9693);
   expect(updates()).toHaveLength(0);
-  await applyChanges(shop, plan);
+  await applyChanges(shop, plan, async () => {});
   expect(updates().map(c => c[1].body.preco)).toEqual([96.93, 96.93]);
   expect(updates().map(c => c[0])).toEqual(["/produtos/lojas/65", "/produtos/lojas/66"]);
   const pending = await inspect(shop, 9693);
-  await applyChanges(shop, pending);
+  await applyChanges(shop, pending, async () => {});
   expect(updates()).toHaveLength(2);
+});
+
+it("interrompe antes de escrever outra variação se a autorização mudou", async () => {
+  linked = false;
+  const plan = await inspect(shop, 9693);
+  const guard = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("ajuste"));
+  await expect(applyChanges(shop, plan, guard)).rejects.toThrow("ajuste");
+  expect(updates()).toHaveLength(1);
+  expect((await inspect(shop, 9693)).map(c => c.before)).toEqual([9693, 10100]);
 });

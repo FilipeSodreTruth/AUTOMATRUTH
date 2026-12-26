@@ -129,6 +129,7 @@ function approvedState(
       marketplace: "shopee",
       productReviewId: "parent-1",
       approvedPriceCents: 9_490,
+      approvedAt: snapshotUpdatedAt, clientDecisions: [],
       pricingProductResultId: "result-1",
       pricingListingScenarioId: null,
       inputHash: "valid-hash",
@@ -239,6 +240,15 @@ beforeEach(() => {
 });
 
 describe("createBlingPricePreview", () => {
+  it("sinaliza o ajuste do cliente no pai e nas variações antes de confirmar", async () => {
+    txApprovalFindMany.mockResolvedValue([approvedState({ clientDecisions: [
+      { decision: "changes", createdAt: now, comment: "Rever", priceCents: 9490 }
+    ] }).approval]);
+    const result = await createBlingPricePreview(previewInput());
+    expect(result.items.map(i => i.status)).toEqual(["error", "error", "error"]);
+    expect(result.items[0].message).toMatch(/cliente pediu ajuste/i);
+  });
+
   it("persiste pai e duas variacoes com o mesmo preco aprovado e validade exata", async () => {
     const preview = await createBlingPricePreview(previewInput());
     expect(preview.items[0]).toMatchObject({ listingCode: "SKU-100" });

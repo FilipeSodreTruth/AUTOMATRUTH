@@ -34,7 +34,7 @@ function Queue({ projectId, market, products, enabled }: Props) {
   const [selected, select] = useState<Market[]>([market]);
   const [rows, setRows] = useState<Row[]>([]);
   const [ack, acknowledge] = useState(false);
-  const [phase, setPhase] = useState<"preview" | "send" | null>(null);
+  const [phase, setPhase] = useState<"preview" | "send" | "review" | null>(null);
   const [progress, setProgress] = useState(0);
   const [notice, setNotice] = useState("");
   const running = useRef(false);
@@ -70,6 +70,37 @@ function Queue({ projectId, market, products, enabled }: Props) {
     return response.json();
   }
 
+  async function check(row: Row, close: boolean) {
+    if (running.current || !row.recoveryId || (close && (!enabled || !row.review))) return;
+    running.current = true;
+    setPhase("review");
+    setNotice("");
+    acknowledge(false);
+    function replace(next: Row) {
+      setRows(current => current.map(r => r === row ? next : r));
+    }
+    try {
+      const data = await request(close
+        ? { action: "resolve", planId: row.recoveryId, prices: row.review?.prices, checked: true }
+        : { action: "review", planId: row.recoveryId });
+      if (data.ok && close && data.resolved) {
+        const matches = data.outcome === "confirmed";
+        replace({ ...row, planId: undefined, recoveryId: undefined, review: undefined, sent: matches,
+          error: matches ? undefined : "Conferência encerrada com diferença. Gere outra prévia para enviar." });
+        setNotice("Conferência registrada. Nenhum preço foi reenviado.");
+      } else if (data.ok && !close && data.review) {
+        replace({ ...row, review: data.review, error: "Envio sem confirmação. Compare os valores antes de encerrar." });
+      } else {
+        replace({ ...row, review: undefined, error: data.error || "Refaça a conferência de vínculos." });
+      }
+    } catch {
+      replace({ ...row, review: undefined, error: "Sem resposta. Confira os vínculos novamente." });
+    } finally {
+      running.current = false;
+      setPhase(null);
+    }
+  }
+
   async function run(action: "preview" | "send") {
     if (running.current || !count || (action === "send" && (!enabled || filtered || !pending.length || (autoSync && !ack)))) return;
     running.current = true;
@@ -92,7 +123,7 @@ function Queue({ projectId, market, products, enabled }: Props) {
             const data = await request({ action, productId: product.id, market: channel });
             const target = { market: channel, productId: product.id, sku: product.sku };
             items.push(data.ok ? { ...data, ...target } :
-              { ...target, name: product.name, error: data.error || "Conferência indisponível." });
+              { ...target, name: product.name, recoveryId: data.recoveryId, priceChange: data.priceChange, error: data.error || "Conferência indisponível." });
             setProgress(items.length);
           }
         }
@@ -102,8 +133,9 @@ function Queue({ projectId, market, products, enabled }: Props) {
           if (stop.current) return;
           const data = await request({ action, planId: row.planId, ...(row.market === "mercado_livre" ? { acknowledgeSync: ack } : {}) });
           items[items.indexOf(row)] = data.ok && data.sent ? { ...row, sent: true } :
-            { ...row, error: data.error || "Confira o resultado no Bling." };
+            { ...row, recoveryId: data.recoveryId, priceChange: data.priceChange, error: data.error || "Confira o resultado no Bling." };
           setRows([...items]);
+          if (data.priceChange) continue;
           if (!data.ok || !data.sent) {
             setNotice("Envio interrompido. Confira o resultado antes de continuar.");
             return;
@@ -111,7 +143,7 @@ function Queue({ projectId, market, products, enabled }: Props) {
         }
       }
     } catch {
-      setNotice(action === "send" ? "Envio sem resposta. Confira a situação no Bling antes de continuar." : "Falha na consulta. Refaça a conferência.");
+      setNotice(action === "send" ? "Envio sem resposta. Use Conferir vínculos para consultar a pendência antes de continuar." : "Falha na consulta. Refaça a conferência.");
       if (action === "send") setRows(items.map(r => isReady(r) ? { ...r, error: "Confira o resultado no Bling." } : r));
     } finally {
       setPhase(null);
@@ -145,13 +177,14 @@ function Queue({ projectId, market, products, enabled }: Props) {
       {!rows.length && <p className="mt-3 text-xs text-[var(--muted)]">Confira os preços aprovados na última rodada. O envio exige confirmação.</p>}
       {!enabled && <p className="mt-2 text-xs text-[var(--warn)]">Somente consulta · envio desabilitado neste projeto.</p>}
       {rows.length > 0 && phase !== "preview" && (
-        <BlingBatchReview rows={rows} enabled={enabled} busy={!!phase} query={query} filter={filter}
+        <BlingBatchReview onCheck={check} rows={rows} enabled={enabled} busy={!!phase} query={query} filter={filter}
           onFilter={resetFilters} toggle={row => {
             acknowledge(false);
             setRows(rows.map(r => r === row ? { ...r, skip: !r.skip } : r));
           }} />
       )}
-      {phase && <div className="mt-3 flex items-center gap-3 text-sm" role="status">
+      {phase === "review" && <p role="status" className="mt-3 text-sm">Consultando o Bling…</p>}
+      {phase && phase !== "review" && <div className="mt-3 flex items-center gap-3 text-sm" role="status">
         {phase === "preview" ? `Conferindo vínculos · ${progress} de ${count}` : "Enviando preços…"}
         <button type="button" className="focus-ring underline" onClick={() => {
           stop.current = true;
