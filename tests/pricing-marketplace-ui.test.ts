@@ -2837,6 +2837,52 @@ describe("interface de precificacao por marketplace", () => {
     vi.useRealTimers();
   });
 
+  it("abre composição e promoções no próprio cartão, sem salvar nem enviar ao Bling", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      ok: true, scenarios: [{ listingTypeId: "gold_special", suggestedPrice: 120, netProfit: 19.2, netMarginPercent: 16 }]
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const item = workspaceResult({
+      taxPercent: 6, extraFixedFee: 2, fixedFeeAmount: 4,
+      productReview: { blingProductId: "100", marketplacePriceApprovals: [
+        {id: "approval-a", status: "approved", approvedPriceCents: 15000}
+      ] }
+    });
+    await act(async () => root.render(createElement(MlPricingPanel, {
+      projectId: "project-1", manualPricingProducts: manualStubFor([item]), decidedResults: [item], competitorProducts: []
+    })));
+    const click = async (label: string) => {
+      const b = Array.from(container.querySelectorAll("button")).find(b=>b.textContent?.trim()===label);
+      expect(b, label).toBeDefined();
+      await act(async()=>b!.click());
+    };
+    await click("Composição");
+    const composition = container.querySelector('[aria-label="Composição do preço recomendado"]')!;
+    const summary = composition.textContent?.replace(/\s/g,"");
+    expect(summary).toContain("ComissãoR$16,00");
+    expect(summary).toContain("TarifafixaR$4,00");
+    expect(summary).toContain("LucroR$57,00");
+    await click("Promoções");
+    expect(container.contains(composition)).toBe(false);
+    const input = () => container.querySelector<HTMLInputElement>('input[aria-label="Desconto em porcentagem"]')!;
+    await act(async()=>changeInput(input(), "20"));
+    expect(container.textContent?.replace(/\s/g,"")).toContain("PreçofinalR$120,00");
+    expect(fetchMock).not.toHaveBeenCalled();
+    await click("Conferir margem");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/pricing/results/ml-result-1/simulate");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).price).toBe(120);
+    expect(container.textContent).toContain("16,00%");
+    await click("Preço antes do desconto");
+    await act(async()=>changeInput(input(), "20"));
+    expect(container.textContent?.replace(/\s/g,"")).toContain("R$187,50");
+    await act(async()=>changeInput(input(), "100"));
+    expect(container.textContent).not.toContain("187,50");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await click("Promoções");
+    expect(input()).toBeNull();
+  });
+
   it("expande e recolhe cada linha de forma independente, sem duplicar o simulador", async () => {
     const results = [
       workspaceResult({

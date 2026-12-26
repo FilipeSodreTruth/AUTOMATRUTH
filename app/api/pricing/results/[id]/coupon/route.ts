@@ -6,6 +6,7 @@ import { isConfirmedMlPricingCategory } from "@/lib/ml-pricing-category";
 import { parseUiSellerReputation } from "@/lib/ml-pricing-context";
 import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 import { ensureProjectAccess } from "@/lib/project-context";
+import { currentProductCost } from "@/lib/pricing-current-cost";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(
@@ -32,7 +33,7 @@ export async function POST(
   } | null;
 
   const desiredMarginPercent = Number(body?.desiredMarginPercent);
-  if (!Number.isFinite(desiredMarginPercent)) {
+  if (body?.desiredMarginPercent == null || !Number.isFinite(desiredMarginPercent) || desiredMarginPercent < 0 || desiredMarginPercent >= 100) {
     return NextResponse.json({ ok: false, error: "Margem alvo inválida." }, { status: 400 });
   }
 
@@ -46,7 +47,8 @@ export async function POST(
   if (!result || !canSimulate) {
     return NextResponse.json({ ok: false, error: "Resultado não encontrado." }, { status: 404 });
   }
-  if (!result.categoryId || result.cost == null) {
+  const cost = currentProductCost(result.productReview, result.cost);
+  if (!result.categoryId || cost == null) {
     return NextResponse.json({ ok: false, error: "Produto sem categoria ou custo." }, { status: 422 });
   }
 
@@ -64,7 +66,7 @@ export async function POST(
   );
   const listingTypeId = body?.listingTypeId === "gold_special" ? "gold_special" : "gold_pro";
   const buyerFreeShipping = Boolean(body?.buyerFreeShipping);
-  const initialPrice = result.suggestedPrice ?? result.currentPrice ?? Math.max(result.cost * 2, 10);
+  const initialPrice = result.suggestedPrice ?? result.currentPrice ?? Math.max(cost * 2, 10);
 
   // Premissa do dono, NAO confirmada na documentacao do ML: a comissao incide
   // sobre o preco ja com o desconto do cupom.
@@ -72,7 +74,7 @@ export async function POST(
     categoryId: result.categoryId,
     listingTypeId,
     initialPrice,
-    cost: result.cost,
+    cost,
     taxPercent: result.taxPercent || 0,
     extraPercent: result.extraPercent || 0,
     extraFixedFee: result.extraFixedFee || 0,

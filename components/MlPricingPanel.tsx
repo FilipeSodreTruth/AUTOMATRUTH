@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronRight, Download, ImageOff, Search, SlidersHorizontal, X } from "lucide-react";
+import { Calculator, Percent, ChevronDown, ChevronRight, Download, ImageOff, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Input, Select } from "@/components/ui";
@@ -20,6 +20,7 @@ import {
   listingTypePresentation
 } from "@/components/PricingDecisionTable";
 import { MlCategoryConfirmation } from "@/components/pricing/MlCategoryConfirmation";
+import { MlPriceComposition } from "@/components/pricing/MlPriceComposition";
 import { MlCouponCalculator } from "@/components/MlCouponCalculator";
 import { MlMarketPosition } from "@/components/pricing/MlMarketPosition";
 import { PricingCardGrid, PricingCardShell } from "@/components/pricing/PricingCardShell";
@@ -712,7 +713,8 @@ function DecidedMlCard({
   onCompetitorSetChange: (next: PricingCompetitorSetData) => void;
   onReviewCompetitors: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState<"details" | "composition" | "promo" | null>(null);
+  const open = expanded === "details";
   const [simulatedPrice, setSimulatedPrice] = useState<number | null>(result.suggestedPrice);
   const currentCandidateContext = `${result.id}:${result.categoryRevision}`;
 
@@ -764,12 +766,30 @@ function DecidedMlCard({
           {error && <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">{error}</p>}
         </Field>
       </div>
-      <div className="mt-3 flex items-center gap-2">
-        <button type="button" className="focus-ring inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-[color:var(--panel-inset)]"
-          onClick={() => setOpen((value) => !value)} aria-label={`Detalhes de ${result.productName}`} aria-expanded={open}>
-          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <button type="button" className="focus-ring inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-[var(--panel-inset)]"
+          onClick={() => setExpanded(open ? null : "details")} aria-label={`Detalhes de ${result.productName}`} aria-expanded={open}>
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />} Detalhes
         </button>
+        {result.suggestedPrice != null && result.suggestedPrice > 0 && ([
+          ["composition", "Composição", Calculator], ["promo", "Promoções", Percent]
+        ] as const).map(([key, title, Icon]) => (
+          <button key={key} type="button" aria-expanded={expanded === key} aria-label={`${title} de ${result.productName}`}
+            onClick={() => setExpanded(expanded === key ? null : key)}
+            className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors hover:bg-[var(--panel-inset)]"
+            style={{
+              borderColor: expanded === key ? "var(--accent)" : "var(--line)",
+              color: key === "promo" || expanded === key ? "var(--accent)" : "var(--ink)",
+              background: expanded === key ? "color-mix(in srgb, var(--accent) 8%, transparent)" : undefined
+            }}>
+            <Icon size={14} />{title}
+          </button>
+        ))}
       </div>
+      {expanded === "composition" && <MlPriceComposition result={result} />}
+      {expanded === "promo" && (
+        <MlCouponCalculator key={currentCandidateContext} result={result} simulatedPrice={simulatedPrice} quick />
+      )}
       {open && (
         <div className="mt-4 border-t pt-4" style={{ borderColor: "var(--line)" }}>
           <div className="grid gap-4">

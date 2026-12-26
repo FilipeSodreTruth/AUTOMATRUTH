@@ -10,6 +10,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-12-25",
+    title: "Composição e promoções no cartão do Mercado Livre",
+    description: "Confira o que sobra da venda e simule descontos no próprio cartão. O cálculo de cupom por margem considera o custo atualizado do produto."
+  },
+  {
+    date: "2026-12-25",
     title: "Preços e vínculos no Bling",
     description: "Na prévia do Mercado Livre, confira o código do anúncio. Se faltar o ID do Bling, consulte o SKU e confirme o vínculo antes de gerar outra prévia. A associação não envia preços."
   },
