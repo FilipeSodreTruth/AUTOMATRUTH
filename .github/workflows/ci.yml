@@ -41,23 +41,14 @@ jobs:
 
   docker:
     name: imagem-web
-    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    concurrency:
-      group: imagem-web-${{ github.ref }}
-      cancel-in-progress: false
-      queue: max
-    permissions:
-      contents: read
-      packages: write
+    outputs:
+      image-id: ${{ steps.bundle.outputs.id }}
     steps:
       - uses: actions/checkout@v4
-      - name: Definir referência da imagem
-        id: image
-        env:
-          REPOSITORY: ${{ github.repository }}
-        run: echo "name=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+        with:
+          persist-credentials: false
       - name: Configurar Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - name: Compilar imagem Linux
@@ -87,6 +78,51 @@ jobs:
         run: |
           docker logs automatruth-smoke 2>/dev/null || true
           docker rm --force automatruth-smoke 2>/dev/null || true
+      # Só a main transfere a imagem. Nenhum job de PR pode publicar pacotes.
+      - name: Empacotar a imagem já testada
+        id: bundle
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          echo "id=$(docker image inspect automatruth:ci --format '{{.Id}}')" >> "$GITHUB_OUTPUT"
+          docker save automatruth:ci | zstd -T0 -1 -o "$RUNNER_TEMP/web.tar.zst"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.bundle.outcome == 'success'
+        with:
+          name: web-${{ github.sha }}
+          path: ${{ runner.temp }}/web.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  release:
+    needs: [build, docker]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: imagem-web-${{ github.ref }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: web-${{ github.sha }}
+          path: ${{ runner.temp }}
+      - name: Conferir a identidade da imagem testada
+        env:
+          EXPECTED_ID: ${{ needs.docker.outputs.image-id }}
+        run: |
+          zstd -dc "$RUNNER_TEMP/web.tar.zst" | docker load
+          test "$(docker image inspect automatruth:ci --format '{{.Id}}')" = "$EXPECTED_ID"
+      - name: Definir referência da imagem
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: echo "name=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
       - name: Confirmar que main ainda aponta para este commit
         id: release
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
