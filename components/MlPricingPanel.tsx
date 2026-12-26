@@ -1,5 +1,7 @@
 "use client";
 
+import { MultiPublisher } from "@/components/pricing/MultiPublisher";
+
 import { Calculator, Percent, ChevronDown, ChevronRight, Download, ImageOff, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -80,6 +82,7 @@ export function MlPricingPanel({
   decidedResults,
   competitorProducts,
   configuredStoreId,
+  multiMode = "off",
   focusedProductId = null
 }: {
   projectId: string;
@@ -88,6 +91,7 @@ export function MlPricingPanel({
   decidedResults: PricingWorkspaceResult[];
   competitorProducts: PricingCompetitorProductSummary[];
   configuredStoreId?: string | null;
+  multiMode?: "off" | "read" | "write";
   focusedProductId?: string | null;
 }) {
   const router = useRouter();
@@ -588,19 +592,26 @@ export function MlPricingPanel({
 
       {simulatorOpen && <MlSimulateProductModal projectId={projectId} onClose={() => setSimulatorOpen(false)} />}
 
-      <BlingPricePublisher
-        projectId={projectId}
-        marketplace="mercado_livre"
-        selections={publisherSelections}
-        configuredStoreId={configuredStoreId}
-        contextToken={projectId}
-        onRetainSelections={(approvalIds) => {
-          const productReviewIds = approvalIds
-            .map((approvalId) => workspaceResults.find((r) => approvals[r.id]?.id === approvalId)?.productReviewId)
-            .filter((id): id is string => Boolean(id));
-          setSelectedIds(new Set(productReviewIds));
-        }}
-      />
+      {multiMode !== "off" && (
+        <MultiPublisher projectId={projectId} market="mercado_livre" enabled={multiMode === "write"}
+          products={manualPricingProducts.filter(p => selectedIds.has(p.id))} />
+      )}
+      {(multiMode === "off" || !configuredStoreId) && (
+        <BlingPricePublisher
+          configureOnly={multiMode !== "off"}
+          projectId={projectId}
+          marketplace="mercado_livre"
+          selections={publisherSelections}
+          configuredStoreId={configuredStoreId}
+          contextToken={projectId}
+          onRetainSelections={(approvalIds) => {
+            const productReviewIds = approvalIds
+              .map((approvalId) => workspaceResults.find((r) => approvals[r.id]?.id === approvalId)?.productReviewId)
+              .filter((id): id is string => Boolean(id));
+            setSelectedIds(new Set(productReviewIds));
+          }}
+        />
+      )}
 
       {competitorsOpenResult && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }} role="dialog" aria-modal="true" aria-label={`Concorrentes de ${competitorsOpenResult.productName}`}>

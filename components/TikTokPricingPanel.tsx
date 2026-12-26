@@ -1,5 +1,7 @@
 "use client";
 
+import { MultiPublisher } from "@/components/pricing/MultiPublisher";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, ImageOff, Loader2, SlidersHorizontal } from "lucide-react";
@@ -57,12 +59,14 @@ export function TikTokPricingPanel({
   projectId,
   manualPricingProducts,
   decidedResults,
-  configuredStoreId
+  configuredStoreId,
+  multiMode = "off"
 }: {
   projectId: string;
   manualPricingProducts: AguardandoCardProduct[];
   decidedResults: TikTokPricingTableResult[];
   configuredStoreId?: string | null;
+  multiMode?: "off" | "read" | "write";
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"margin" | "manual">("margin");
@@ -428,19 +432,26 @@ export function TikTokPricingPanel({
       {generationMessage && <p className="mt-3 text-sm font-medium" role="status" style={{ color: "var(--ink)" }}>{generationMessage}</p>}
       {simulatorOpen && <TikTokSimulateProductModal projectId={projectId} onClose={() => setSimulatorOpen(false)} />}
 
-      <BlingPricePublisher
-        projectId={projectId}
-        marketplace="tiktok"
-        selections={publisherSelections}
-        configuredStoreId={configuredStoreId}
-        contextToken={projectId}
-        onRetainSelections={(approvalIds) => {
-          const productReviewIds = approvalIds
-            .map((approvalId) => decidedResults.find((r) => approvals[r.id]?.id === approvalId)?.productReviewId)
-            .filter((id): id is string => Boolean(id));
-          setSelectedIds(new Set(productReviewIds));
-        }}
-      />
+      {multiMode !== "off" && (
+        <MultiPublisher projectId={projectId} market="tiktok" enabled={multiMode === "write"}
+          products={manualPricingProducts.filter(p => selectedIds.has(p.id))} />
+      )}
+      {(multiMode === "off" || !configuredStoreId) && (
+        <BlingPricePublisher
+          configureOnly={multiMode !== "off"}
+          projectId={projectId}
+          marketplace="tiktok"
+          selections={publisherSelections}
+          configuredStoreId={configuredStoreId}
+          contextToken={projectId}
+          onRetainSelections={(approvalIds) => {
+            const productReviewIds = approvalIds
+              .map((approvalId) => decidedResults.find((r) => approvals[r.id]?.id === approvalId)?.productReviewId)
+              .filter((id): id is string => Boolean(id));
+            setSelectedIds(new Set(productReviewIds));
+          }}
+        />
+      )}
     </section>
   );
 }

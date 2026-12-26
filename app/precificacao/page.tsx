@@ -1,3 +1,4 @@
+import { multiAccess } from "@/lib/bling-multi-access";
 import { SalesViability } from "@/components/SalesViability";
 import Link from "next/link";
 import { LineChart } from "lucide-react";
@@ -373,6 +374,7 @@ export default async function PricingPage({
             manualPricingProducts={manualPricingProducts}
             decidedResults={mlDecidedResults}
             competitorProducts={competitorQueue}
+            multiMode={currentProject.erp === "bling" ? multiAccess(currentProject.id) : "off"}
             configuredStoreId={currentMarketplaceConfig?.blingStoreId}
             focusedProductId={focusedProductId}
           />
@@ -381,6 +383,7 @@ export default async function PricingPage({
             projectId={currentProject.id}
             manualPricingProducts={manualPricingProducts}
             decidedResults={shopeeDecidedResults}
+            multiMode={currentProject.erp === "bling" ? multiAccess(currentProject.id) : "off"}
             configuredStoreId={currentMarketplaceConfig?.blingStoreId}
           />
         ) : (
@@ -388,6 +391,7 @@ export default async function PricingPage({
             projectId={currentProject.id}
             manualPricingProducts={manualPricingProducts}
             decidedResults={tiktokDecidedResults}
+            multiMode={currentProject.erp === "bling" ? multiAccess(currentProject.id) : "off"}
             configuredStoreId={currentMarketplaceConfig?.blingStoreId}
           />
         )

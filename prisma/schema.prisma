@@ -184,6 +184,7 @@ model Project {
   marketplaceConfigs       ProjectMarketplaceConfig[]
   marketplacePriceApprovals MarketplacePriceApproval[]
   blingPricePushBatches     BlingPricePushBatch[]
+  blingPricePlans           BlingPricePlan[]
   collaborators             ProjectCollaborator[]
   // Ultima DECISAO de revisao: ajustes | aprovado | cliente_ajustes | cliente_aprovado.
   // A fase mostrada e calculada em cima disto (lib/review.ts) - nunca ler cru.
@@ -986,6 +987,24 @@ enum BlingPricePushBatchStatus {
   success
   failed
   expired
+}
+
+// Prévia de uma família em uma loja, consumível uma única vez pelo autor.
+model BlingPricePlan {
+  id          String   @id @default(cuid())
+  projectId   String
+  actorId     String
+  productId   String
+  marketplace String
+  snapshot    String
+  status      String   @default("preview")
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, productId, marketplace, status])
+  @@index([expiresAt])
 }
 
 model BlingPricePushBatch {

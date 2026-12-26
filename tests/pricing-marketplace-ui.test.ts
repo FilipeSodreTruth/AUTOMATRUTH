@@ -44,6 +44,7 @@ vi.mock("@/lib/prisma", () => ({
   }
 }));
 
+import { MultiPublisher } from "@/components/pricing/MultiPublisher";
 import PricingPage from "@/app/precificacao/page";
 import { BlingPricePublisher } from "@/components/BlingPricePublisher";
 import { MlPricingPanel } from "@/components/MlPricingPanel";
@@ -2669,7 +2670,7 @@ describe("interface de precificacao por marketplace", () => {
     expect(errorRow?.textContent).not.toContain("Conflito");
     expect(container.textContent).toContain("R$ 0,00");
     expect(container.textContent).toContain(
-      "A sincronização com o marketplace continua manual no Bling"
+      "A Gestão de Anúncios pode sincronizar o preço automaticamente"
     );
     expect(container.textContent).toContain("Confirmar envio ao Bling");
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -2836,6 +2837,48 @@ describe("interface de precificacao por marketplace", () => {
     expect(approve?.disabled).toBe(true);
     vi.useRealTimers();
   });
+
+  it("confere duas lojas por seleção e exige confirmação do envio com aviso do ML", async () => {
+    const calls: Record<string, string>[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, req: RequestInit) => {
+      expect(url).toContain("/bling-prices/multi");
+      const data = JSON.parse(String(req.body));
+      calls.push(data);
+      if (data.action === "send") return jsonResponse({ ok: true, sent: true });
+      if (data.productId === "bad") return jsonResponse({ ok: false, error: "Vínculo ausente" });
+      const ml = data.market === "mercado_livre";
+      return jsonResponse({ ok: true, name: "Garrafa", skus: ["GAR", "GAR-P"], store: 5, planId: data.market,
+        changes: [{ sku: "GAR", code: ml ? "MLB321" : "SH123", before: 10500, after: ml ? 10000 : 9693, state: ml ? "Pausado" : "Multiloja" }]
+      });
+    }));
+    const render = async (ids: string[], enabled: boolean) => {
+      await act(async () => root.render(createElement(MultiPublisher, {
+        projectId: "project-1", market: "mercado_livre", products: ids.map(id => ({ id, name: id })), enabled
+      })));
+    };
+    const button = (s: string) => Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes(s))!;
+    const click = async (s: string) => act(async () => button(s).click());
+    await render(["p", "bad"], true);
+    await click("Shopee");
+    expect(calls).toEqual([]);
+    await click("Conferir vínculos");
+    expect(calls).toHaveLength(4);
+    expect(calls.every(x => x.action === "preview")).toBe(true);
+    expect(container.textContent).toContain("MLB321");
+    expect(container.textContent).toContain("Vínculo ausente");
+    expect(container.textContent).toContain("96,93");
+    expect(button("Confirmar envio").disabled).toBe(true);
+    await act(async () => container.querySelector<HTMLInputElement>('[aria-label="Entendi a sincronização automática"]')!.click());
+    await click("Confirmar envio");
+    expect(calls.slice(4)).toEqual([{ action: "send", planId: "mercado_livre", acknowledgeSync: true }, { action: "send", planId: "shopee" }]);
+    expect(container.textContent).toContain("Confirmado no Bling");
+    await render(["p2"], false);
+    expect(container.textContent).not.toContain("MLB321");
+    await click("Conferir vínculos");
+    expect(container.textContent).toContain("Somente consulta");
+    expect(button("Confirmar envio")).toBeUndefined();
+  });
+
 
   it("abre composição e promoções no próprio cartão, sem salvar nem enviar ao Bling", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
