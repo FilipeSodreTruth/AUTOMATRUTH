@@ -37,7 +37,7 @@ import {
   type TikTokPricingTableResult
 } from "@/components/TikTokPricingTable";
 
-type CardFilter = "aguardando" | "todos";
+type CardFilter = "aguardando" | "todos" | "ajustes";
 type ApprovalAction = "approve" | "revoke";
 
 function parsePercentValue(value: string): number {
@@ -84,7 +84,9 @@ export function TikTokPricingPanel({
   const generationEpochRef = useRef(0);
 
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<CardFilter>("aguardando");
+  const requests = manualPricingProducts.filter(p => p.priceRequest);
+  const [filter, setFilter] = useState<CardFilter>(() =>
+    requests.some(p => p.priceRequest?.focus) ? "ajustes" : "aguardando");
   const [editedCosts, setEditedCosts] = useState<Record<string, string>>({});
   const [editedPrices, setEditedPrices] = useState<Record<string, string>>({});
   const [approvals, setApprovals] = useState<Record<string, TikTokApproval>>(() => approvalsFromResults(decidedResults));
@@ -306,6 +308,7 @@ export function TikTokPricingPanel({
     const normalizedQuery = query.trim().toLocaleLowerCase();
     const matches = (name: string, sku: string | null) => !normalizedQuery || `${name} ${sku || ""}`.toLocaleLowerCase().includes(normalizedQuery);
     return cardItems.filter((item) => {
+      if (filter === "ajustes" && !(item.kind === "aguardando" ? item.product : item.result).priceRequest) return false;
       if (filter === "aguardando" && item.kind !== "aguardando") return false;
       return item.kind === "aguardando" ? matches(item.product.name, item.product.sku) : matches(item.result.productName, item.result.sku);
     });
@@ -371,7 +374,7 @@ export function TikTokPricingPanel({
 
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <div className="flex gap-2" aria-label="Filtros">
-          {([["aguardando", "Aguardando"], ["todos", "Todos"]] as const).map(([value, label]) => (
+          {([["aguardando", "Aguardando"], ["todos", "Todos"], ...(requests.length ? [["ajustes", `Ajustes do cliente (${requests.length})`] as const] : [])] as const).map(([value, label]) => (
             <button key={value} type="button" onClick={() => setFilter(value)} className="h-8 shrink-0 rounded-md border px-3 text-sm font-medium transition-colors"
               style={{
                 borderColor: filter === value ? "var(--ink)" : "var(--line)",
@@ -390,7 +393,7 @@ export function TikTokPricingPanel({
 
       <PricingCardGrid>
         {visibleItems.length === 0 ? (
-          <p className="px-2 py-10 text-center text-sm" style={{ color: "var(--muted)" }}>Nenhum produto encontrado neste filtro.</p>
+          <p className="px-2 py-10 text-center text-sm" style={{ color: "var(--muted)" }}>{filter === "ajustes" ? "Nenhum ajuste de preço neste filtro. Selecione Todos para ver os produtos." : "Nenhum produto encontrado neste filtro."}</p>
         ) : visibleItems.map((item) =>
           item.kind === "aguardando" ? (
             <AguardandoTikTokCard key={item.product.id} product={item.product}
@@ -482,7 +485,7 @@ function AguardandoTikTokCard({
   onDesiredPriceChange: (value: string) => void;
 }) {
   return (
-    <PricingCardShell checked={checked} onCheckboxClick={onCheckboxClick} onToggle={() => onToggle(!checked)}
+    <PricingCardShell priceRequest={product.priceRequest} checked={checked} onCheckboxClick={onCheckboxClick} onToggle={() => onToggle(!checked)}
       checkboxLabel={`Selecionar ${product.name} para gerar precificação`} thumbnail={product.thumbnail}
       title={product.name} subtitle={product.sku ? `SKU ${product.sku}` : "Sem SKU"}>
       <div className="flex flex-wrap items-end gap-3">
@@ -533,7 +536,7 @@ function DecidedTikTokCard({
   const affiliateMargin = presentation ? affiliateMarginBps(presentation, affiliateBps) : null;
 
   return (
-    <PricingCardShell checked={checked} onCheckboxClick={onCheckboxClick} onToggle={() => onToggle(!checked)}
+    <PricingCardShell priceRequest={result.priceRequest} checked={checked} onCheckboxClick={onCheckboxClick} onToggle={() => onToggle(!checked)}
       checkboxLabel={approved ? `Selecionar ${result.productName} para envio ao Bling` : `Selecionar ${result.productName} para gerar precificação`}
       thumbnail={thumbnail} title={result.productName} subtitle={`Produto-pai · ${result.sku || "Sem SKU"}`}>
       <div className="flex flex-wrap items-end gap-3">

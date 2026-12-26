@@ -1,3 +1,5 @@
+import { openPriceRequests } from "@/lib/client-price-requests";
+import { ClientPriceRequest } from "@/components/pricing/ClientPriceRequest";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
@@ -78,6 +80,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
     const productProject = await prisma.project.findUnique({ where: { id: product.projectId } });
     if (productProject && !(await ensureProjectAccess(user, productProject))) notFound();
   }
+
+  const priceRequests = product.projectId && !isCliente(user) ? await openPriceRequests([product.projectId], product.id) : [];
 
   // Variacoes deste produto (quando for um pai): listadas no painel da esquerda.
   const variations =
@@ -394,6 +398,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           esquerda so vira "esquerda" via col-start no xl). */}
       <div className="grid gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[420px_1fr]">
         <div className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-1 xl:min-h-0 xl:overflow-auto xl:pr-1">
+        {priceRequests.map(request => <ClientPriceRequest key={request.market} request={request}
+          projectId={request.projectId} productId={product.id}/>)}
         {product.projectId && !isCliente(user) && <ProductReviewNotes projectId={product.projectId} notes={product.reviewNotes.map((n) => ({
           id: n.id, productId: product.id, origin: n.origin, target: n.target, photoUrl: n.photoUrl, text: n.text,
           author: n.author, createdAt: n.createdAt.toISOString(), resolved: false

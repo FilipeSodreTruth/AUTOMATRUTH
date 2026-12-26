@@ -7,6 +7,7 @@ export type TikTokApproval = {
 };
 
 export type TikTokPricingTableResult = {
+  priceRequest?: import("@/lib/pricing-cards").CardPriceRequest;
   id: string;
   productReviewId: string | null;
   productName: string;

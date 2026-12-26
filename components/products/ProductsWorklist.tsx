@@ -135,6 +135,7 @@ function sendDescription(s: SendDialogState, erp: string) {
 }
 
 type ProductsWorklistProps = {
+  clientRequests?: Record<string, string[]>;
   products: QueueProduct[];
   isAdmin: boolean;
   isCliente: boolean;
@@ -158,7 +159,7 @@ export function ProductsWorklist(props: ProductsWorklistProps) {
 }
 
 function ProductsWorklistContent({
-  products,
+  products, clientRequests,
   isAdmin,
   isCliente,
   initialFilter,
@@ -271,7 +272,7 @@ function ProductsWorklistContent({
   const visible = useMemo(() => {
     const filtered = products.filter((p) => {
       const eff = withEffectiveStatus(p);
-      if (!matchesFilter(eff, filter)) return false;
+      if (filter === "ajustes-cliente" ? !clientRequests?.[p.id] : !matchesFilter(eff, filter)) return false;
       if (imgFilter !== "all" && !imageMatches(p, imgFilter, requiredPhotoCount)) return false;
       const bucket = relationBucket(p.relationType);
       // "grade" = pai + variacoes juntos, sem os simples.
@@ -287,7 +288,7 @@ function ProductsWorklistContent({
       return statusSort === "asc" ? ra - rb : rb - ra;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, filter, imgFilter, typeFilter, categoryFilter, statusSort, statusOverrides, bling.exportedNow, olist.exportedNow]);
+  }, [products, clientRequests, filter, imgFilter, typeFilter, categoryFilter, statusSort, statusOverrides, bling.exportedNow, olist.exportedNow]);
 
   const selectedIds = selection.selectedIds;
   const todosVisiveisSelecionados = visible.length > 0 && visible.every((p) => selectedIds.has(p.id));
@@ -618,6 +619,8 @@ function ProductsWorklistContent({
                           {product.originalName}
                         </Link>
                         <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>SKU {product.sku ?? "-"}</p>
+                        {clientRequests?.[product.id] && <Link className="mt-1 block text-xs font-semibold text-[var(--warn)] hover:underline"
+                          href={`/products/${product.id}`} prefetch={false}>Ajuste do cliente · {clientRequests[product.id].join(" · ")}</Link>}
                       </div>
                     </div>
                   </td>
@@ -818,6 +821,7 @@ function ProductsWorklistContent({
         <label className="block text-xs font-medium" style={{ color: "var(--muted)" }}>
           Situação
           <Select value={filter} onChange={(e) => setFilter(e.target.value)} className="mt-1 h-9 w-full text-xs">
+            {!isCliente && <option value="ajustes-cliente">Ajustes do cliente ({Object.keys(clientRequests ?? {}).length})</option>}
             {OPERATOR_FILTERS.map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}

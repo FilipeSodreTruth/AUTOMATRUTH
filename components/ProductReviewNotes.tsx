@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NoteList } from "@/app/portal/Review";
+import { Button } from "@/components/ui";
 import { Panel } from "@/components/hud";
 import type { ReviewNoteView } from "@/lib/review-phase";
 
@@ -15,7 +16,16 @@ export function ProductReviewNotes({ projectId, notes }: { projectId: string; no
   return <Panel variant="flat" className="p-4">
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h2 className="font-semibold">Ajustes pedidos na revisão</h2>
-      <a className="text-sm underline" href={`/revisao/${projectId}`}>Ver todos do projeto</a>
+      {notes.some(n => n.origin === "cliente") ? (
+        <Button variant="ghost" disabled={busy} onClick={async () => {
+          setBusy(true);
+          const response = await fetch("/api/projects/select", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId })
+          }).catch(() => null);
+          if (response?.ok) window.location.assign("/products?f=ajustes-cliente");
+          else { setError("Não foi possível abrir o projeto."); setBusy(false); }
+        }}>Ver ajustes em Produtos</Button>
+      ) : <a className="text-sm underline" href={`/revisao/${projectId}`}>Ver todos do projeto</a>}
     </div>
     <NoteList notes={notes} role="equipe" busy={busy} act={async (body) => {
       setBusy(true);

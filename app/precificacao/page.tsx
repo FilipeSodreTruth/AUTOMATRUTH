@@ -1,3 +1,4 @@
+import { pendingPrice, priceRequestSelect } from "@/lib/client-price-requests";
 import { multiAccess } from "@/lib/bling-multi-access";
 import { SalesViability } from "@/components/SalesViability";
 import Link from "next/link";
@@ -32,7 +33,7 @@ import { MISSING_PRODUCT_COST_ERROR } from "@/lib/product-cost";
 import { fromJsonString } from "@/lib/json";
 
 type PricingPageProps = {
-  searchParams: Promise<{ marketplace?: string; project?: string; product?: string }>;
+  searchParams: Promise<{ marketplace?: string; project?: string; product?: string; ajuste?: string }>;
 };
 
 export default async function PricingPage({
@@ -193,7 +194,11 @@ export default async function PricingPage({
           price: true,
           cost: true,
           rawSpreadsheetData: true,
-          ownImages: true
+          ownImages: true,
+          marketplacePriceApprovals: {
+            where: { marketplace, projectId: currentProject.id },
+            select: priceRequestSelect
+          }
         }
       })
     : [];
@@ -262,8 +267,14 @@ export default async function PricingPage({
       .filter((result) => result.productReviewId)
       .map((result) => [result.productReviewId as string, result.suggestedPrice])
   );
+  const requests = new Map(pricingProducts.flatMap(p => {
+    const approval = p.marketplacePriceApprovals?.[0];
+    const change = approval && pendingPrice(approval);
+    return change ? [[p.id, { ...change, productId: p.id, focus: params.ajuste === p.id }] as const] : [];
+  }));
   const manualPricingProducts = pricingProducts.map((product) => ({
     id: product.id,
+    priceRequest: requests.get(product.id),
     sku: product.sku,
     name: product.originalName,
     cost: currentProductCost(product, null),
@@ -279,7 +290,7 @@ export default async function PricingPage({
   const decidedResults = latestResultByProduct.filter((result) => !(
     result.status === "error" && result.suggestedPrice == null && (result.cost == null || result.cost <= 0)
     && result.error === MISSING_PRODUCT_COST_ERROR
-  )).map(withCurrentProductCost);
+  )).map(r => ({ ...withCurrentProductCost(r), priceRequest: requests.get(r.productReviewId ?? "") }));
   const mlDecidedResults = decidedResults.map((result) => ({
     ...result,
     scenarios: (result.scenarios ?? []).map(scenario => withCurrentScenarioCost(scenario, result.cost)),

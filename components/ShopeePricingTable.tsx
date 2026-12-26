@@ -12,6 +12,7 @@ export type ShopeeApproval = {
 };
 
 export type ShopeePricingTableResult = {
+  priceRequest?: import("@/lib/pricing-cards").CardPriceRequest;
   id: string;
   productReviewId: string | null;
   productName: string;

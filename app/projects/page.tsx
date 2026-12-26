@@ -1,3 +1,4 @@
+import { openPriceRequests } from "@/lib/client-price-requests";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { PatchNotesPanel } from "@/components/PatchNotesPanel";
@@ -44,11 +45,18 @@ export default async function ProjectsPage() {
     where: { projectId: { in: allProjects.map((project) => project.id) } }
   });
 
-  const clientRequests = isCliente(user) ? [] : await prisma.reviewNote.groupBy({
-    by: ["projectId"], _count: true,
-    where: { projectId: { in: projects.map(p => p.id) }, origin: "cliente", resolvedAt: null }
-  });
+  const activeIds = projects.filter(p => !p.archivedAt).map(p => p.id);
+  const [clientRequests, priceRequests] = isCliente(user) ? [[], []] : await Promise.all([
+    prisma.reviewNote.groupBy({
+      by: ["projectId"], _count: true,
+      where: { projectId: { in: activeIds }, origin: "cliente", resolvedAt: null }
+    }),
+    openPriceRequests(activeIds)
+  ]);
   const requestsByProject = new Map(clientRequests.map(row => [row.projectId, row._count]));
+  for (const { projectId } of priceRequests) {
+    requestsByProject.set(projectId, (requestsByProject.get(projectId) ?? 0) + 1);
+  }
   const store = await cookies();
   const currentProjectId = store.get(PROJECT_COOKIE)?.value || "";
   const usage = await getUsageForUser(user); // null p/ operador/admin: nada muda na pagina
