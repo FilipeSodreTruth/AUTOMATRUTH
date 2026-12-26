@@ -4,12 +4,15 @@ import { Platform } from "./Brand";
 
 export type SaveReviews = (responses: PriceReview[]) => void;
 
-export function PriceResponse({ rows, productId, save }: { rows: Price[]; productId: string; save?: SaveReviews }) {
+export function PriceResponse({ rows, productId, save, onReviewDrafts }: {
+  rows: Price[]; productId: string; save?: SaveReviews; onReviewDrafts?: () => void
+}) {
   const [choice, choose] = useState<"approved" | "changes" | null>(null);
   const [versions, select] = useState<string[]>([]);
   const [comment, write] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
+  const changes = rows.filter(r => r.review?.decision === "changes");
   const pending = rows.filter(r => r.review && !r.review.decision);
   const count = rows[0]?.variantCount ?? 0;
   const selected = pending.filter(r => versions.includes(r.review!.version));
@@ -45,9 +48,15 @@ export function PriceResponse({ rows, productId, save }: { rows: Price[]; produc
   const secondary = "rounded-full border border-[var(--line-neutral)] px-4 py-2 hover:border-[var(--accent)]";
   return <div className="grid gap-3 text-sm">
     {count > 0 && <p>O preço de cada plataforma vale para {count === 1 ? "a variação" : "as " + count + " variações"} deste produto.</p>}
-    {rows.filter(r => r.review?.decision === "changes").map(r => <div key={r.market}
+    {save && changes.length > 0 && <div role="status">
+      <p className="font-semibold text-[var(--ok)]">Pedido de ajuste de preço enviado à equipe</p>
+      {onReviewDrafts && <p className="mt-1">Os ajustes de cadastro ainda estão em rascunho.{" "}
+        <button type="button" className="font-medium text-[var(--accent)] underline" onClick={onReviewDrafts}>Conferir rascunhos do cadastro</button>
+      </p>}
+    </div>}
+    {changes.map(r => <div key={r.market}
       className="rounded-xl border border-[var(--line)] p-3">
-      <Platform market={r.market}/> · Ajuste solicitado
+      <Platform market={r.market}/>{!save && " · Ajuste solicitado"}
       <p className="mt-1 whitespace-pre-wrap break-words">{r.review?.comment}</p>
     </div>)}
     {save && pending.length > 0 && (!choice ? <div className="flex flex-wrap gap-2">
@@ -68,7 +77,10 @@ export function PriceResponse({ rows, productId, save }: { rows: Price[]; produc
         <textarea required maxLength={1000} value={comment} onChange={e => write(e.target.value)}
           placeholder="Ex. Rever o frete na Shopee" className="mt-1 block w-full rounded-lg border border-[var(--line)] bg-transparent p-2"/>
       </label>}
-      <p className="text-xs text-[var(--muted)]">A resposta fica registrada para esta versão dos preços. Nenhum anúncio será publicado ou alterado.</p>
+      <p className="text-xs text-[var(--muted)]">
+        {choice === "changes" ? "Ao confirmar, a equipe recebe o pedido de preço na hora." : "A aprovação vale para esta versão dos preços."}
+        {onReviewDrafts && " Os ajustes de cadastro são enviados separadamente."} Nenhum anúncio será publicado ou alterado.
+      </p>
       {error && <p role="alert" className="text-[var(--warn)]">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <button className={primary} disabled={busy || !selected.length || (choice === "changes" && !comment.trim())} onClick={send}>

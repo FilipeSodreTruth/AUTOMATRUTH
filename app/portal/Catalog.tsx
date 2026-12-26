@@ -63,6 +63,8 @@ export default function Catalog({ name, viewer, items: initial, review }: { name
   const zoom = useRef<HTMLDialogElement>(null);
   const noted = (id: string) => !!api?.review.notes.some(n => n.productId === id);
   const pending = new Set(api?.review.notes.filter(n => !n.resolved).map(n => n.productId));
+  const onReviewDrafts = client && api.review.phase === "aprovado" && pending.size > 0
+    ? () => list.current?.showModal() : undefined;
   const found = items.filter(p => [p.title, p.sku || ""].some(s => s.toLowerCase().includes(query.trim().toLowerCase())));
   const filtered = found.map(p => ({ ...p, prices: p.prices.filter(r => !market || r.market === market) }));
   const proposals = filtered.flatMap(p => p.prices).filter(r => r.review);
@@ -198,7 +200,7 @@ export default function Catalog({ name, viewer, items: initial, review }: { name
           {api && client && <ClientProductNotes key={item.id} api={api} productId={item.id} photo={photo}
             photoUrl={item.photos[photo]} openList={() => list.current?.showModal()}/>}
           {api && !client && <ProductNotes key={item.id} api={api} productId={item.id} photo={photo} photoUrl={item.photos[photo]}/>}
-          {priced && <PriceDetails key={item.id} rows={item.prices} productId={item.id} save={viewer ? save : undefined}/>}
+          {priced && <PriceDetails key={item.id} rows={item.prices} productId={item.id} save={viewer ? save : undefined} onReviewDrafts={onReviewDrafts}/>}
           {specs.length > 0 && <>
             <h3 className="mb-3 mt-6 font-semibold">Ficha técnica</h3>
             <dl className="overflow-hidden rounded-xl border border-[var(--line)] text-sm">

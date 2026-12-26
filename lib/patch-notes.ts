@@ -10,6 +10,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-12-25",
+    title: "Confirmação de envio na vitrine",
+    description: "O cliente vê quais ajustes de cadastro ainda estão em rascunho. Ao enviar um pedido de preço, recebe a confirmação e pode conferir a lista de ajustes que falta enviar."
+  },
+  {
+    date: "2026-12-25",
     title: "Pedidos do cliente no cadastro e na precificação",
     description: "Filtre os ajustes do cliente em Produtos. Abra o cadastro para ver o comentário e o preço que o cliente recebeu em cada loja. Use Rever preço para ir ao cartão da plataforma."
   },

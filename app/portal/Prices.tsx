@@ -66,7 +66,9 @@ function Status({ row, compact }: { row: Price; compact?: boolean }) {
   </> : status(row)}</span>;
 }
 
-export function PriceDetails({ rows, productId, save }: { rows: Price[]; productId: string; save?: SaveReviews }) {
+export function PriceDetails({ rows, productId, save, onReviewDrafts }: {
+  rows: Price[]; productId: string; save?: SaveReviews; onReviewDrafts?: () => void
+}) {
   const proposals = rows.filter(r => r.approved);
   const simulations = rows.filter(r => !r.approved);
   const [expanded, toggle] = useState(false);
@@ -109,7 +111,7 @@ export function PriceDetails({ rows, productId, save }: { rows: Price[]; product
       {extra.includes("receivable") && <p>O valor a receber considera impostos e outras despesas na Shopee e no TikTok Shop. No Mercado Livre, é o repasse antes desses descontos.</p>}
       {extra.includes("shipping") && proposals.some(r => r.market === "tiktok") && <p>No TikTok Shop, o frete corresponde à taxa de serviço de envio.</p>}
     </div>}
-    <PriceResponse rows={proposals} productId={productId} save={save}/>
+    <PriceResponse rows={proposals} productId={productId} save={save} onReviewDrafts={onReviewDrafts}/>
     {!!simulations.length && <details><summary className="cursor-pointer text-sm">Simulações para consulta ({simulations.length})</summary>
       <Simulations rows={simulations}/></details>}
   </div>;

@@ -6,6 +6,10 @@ import { Button } from "@/components/ui";
 import { NoteList, type ReviewApi } from "./Review";
 import { TARGET_LABEL } from "@/lib/review-phase";
 
+function draftLabel(count: number) {
+  return count === 1 ? "1 ajuste de cadastro ainda não enviado" : count + " ajustes de cadastro ainda não enviados";
+}
+
 export function ClientReview({ api, list, products, table, showCatalog }: {
   api: ReviewApi; list: RefObject<HTMLDialogElement | null>;
   products: { id: string; sku: string | null; title: string }[]; table: boolean; showCatalog: () => void;
@@ -18,13 +22,13 @@ export function ClientReview({ api, list, products, table, showCatalog }: {
   const sent = review.phase === "cliente_ajustes";
   const approved = review.phase === "cliente_aprovado";
   const title = approved ? "Cadastro aprovado" : sent ? "Ajustes de cadastro enviados à equipe" :
-    !editable ? "Cadastro em revisão pela equipe" : drafts ? "Ajustes de cadastro aguardando envio" : "Revisão do cadastro";
+    !editable ? "Cadastro em revisão pela equipe" : drafts ? draftLabel(pending.length) : "Revisão do cadastro";
   return <>
     <section aria-label="Revisão do cadastro" className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 text-sm">
       <div className="mr-auto" aria-live="polite">
         <p className="font-semibold">{title}</p>
         <p className="mt-0.5 text-[var(--muted)]">
-          {drafts ? "Adicione outros produtos ou confira a lista para enviar tudo junto."
+          {drafts ? "A equipe só recebe os ajustes de cadastro quando você envia a lista."
             : editable ? "Abra um produto para pedir ajustes de título, descrição ou foto."
             : approved ? "A aprovação do cadastro é independente dos preços."
             : "Acompanhe as correções por este mesmo link."}
@@ -69,7 +73,7 @@ export function ClientProductNotes({ api, productId, photo, photoUrl, openList }
   const [text, write] = useState("");
   const editable = review.phase === "aprovado";
   const notes = review.notes.filter(n => n.productId === productId);
-  const draft = editable && notes.some(n => !n.resolved);
+  const drafts = editable ? notes.filter(n => !n.resolved).length : 0;
   if (!editable && !notes.length) return null;
   return <section className="mt-3 grid gap-2 text-sm" aria-label="Ajustes de cadastro">
     {editable && <button className="inline-flex items-center gap-2 justify-self-start py-1 font-medium text-[var(--accent)]"
@@ -96,12 +100,19 @@ export function ClientProductNotes({ api, productId, photo, photoUrl, openList }
       </div>}
       <textarea aria-label="Ajuste solicitado" required maxLength={2000} rows={3} placeholder="O que deve mudar e como deve ficar?"
         value={text} onChange={e => write(e.target.value)} className="w-full rounded-xl border border-[var(--line-neutral)] bg-transparent p-3"/>
+      <p className="text-xs text-[var(--muted)]">O ajuste fica em rascunho até você enviar a lista à equipe.</p>
       <Button className="justify-self-start" type="submit" disabled={busy || !text.trim()}>Adicionar à lista</Button>
       {error && <p role="alert" className="text-[var(--danger)]">{error}</p>}
     </form>}
     {notes.length > 0 && <NoteList notes={notes} role="cliente" busy={busy} act={act} removable={editable}/>}
-    {draft && <button className="justify-self-start font-medium text-[var(--accent)]" onClick={openList}>Conferir e enviar ajustes</button>}
-    {!editable && notes.length > 0 && <p role="status" className="text-[var(--muted)]">
+    {drafts > 0 && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line-neutral)] bg-[var(--panel-inset)] p-3">
+      <div className="flex-1 basis-56" role="status">
+        <p className="font-semibold text-[var(--warn)]">{draftLabel(drafts)}</p>
+        <p className="mt-1 text-xs text-[var(--muted)]">Confira a lista e envie os ajustes à equipe.</p>
+      </div>
+      <Button disabled={busy} onClick={openList}>Conferir e enviar ajustes</Button>
+    </div>}
+    {!editable && notes.length > 0 && <p role="status" className={review.phase === "cliente_ajustes" ? "font-medium text-[var(--ok)]" : "text-[var(--muted)]"}>
       {review.phase === "cliente_ajustes" ? "Ajustes de cadastro enviados à equipe" : "Histórico de ajustes do cadastro"}
     </p>}
   </section>;
