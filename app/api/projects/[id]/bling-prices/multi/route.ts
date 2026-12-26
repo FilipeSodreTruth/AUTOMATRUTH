@@ -16,11 +16,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ ok: false, error: "Confira o projeto Bling selecionado." }, { status: 403 });
   }
   try {
-    const result = await multiAction(project.id, user.id, await request.json().catch(() => null));
+    const result = await multiAction(project.id, user.id, await request.json().catch(() => null), user.role === "admin");
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     if (error instanceof MultiError || error instanceof LinkError || error instanceof MarketplaceApprovalError) {
-      return NextResponse.json({ ok: false, error: error.message }, { status: 409 });
+      return NextResponse.json({ ok: false, error: error.message,
+        ...(error instanceof MultiError && { recoveryId: error.recoveryId, priceChange: error.priceChange })
+      }, { status: 409 });
     }
     if (error instanceof BlingExternalError) {
       return NextResponse.json({ ok: false, error: "Não foi possível conferir a loja e os vínculos no Bling." }, { status: 502 });

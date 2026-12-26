@@ -143,7 +143,7 @@ export async function inspect(dest: Destination, after: number): Promise<Change[
 }
 
 // Recebe somente o plano reconstituído no servidor. Relê o destino antes de cada PUT.
-export async function applyChanges(dest: Destination, changes: Change[]) {
+export async function applyChanges(dest: Destination, changes: Change[], beforeWrite: () => Promise<void>) {
   const { project, store, market } = dest;
   for (const c of changes) {
     if (c.before === c.after) continue;
@@ -154,6 +154,7 @@ export async function applyChanges(dest: Destination, changes: Change[]) {
         (ad.status === 4 ? "Pausado" : "Publicado") === c.state && JSON.stringify(ad.variants) === JSON.stringify(c.variants);
       if (!matches(await readListing(target), c.before)) throw new LinkError("Anúncio alterado após a prévia.");
       const common = { loja: { id: store }, integracao: { tipo: "MercadoLivre" }, preco: { valor: c.after / 100 } };
+      await beforeWrite();
       const res = await blingFetch("/anuncios/" + c.id, {
         method: "PUT", retry: false,
         body: {
@@ -168,6 +169,7 @@ export async function applyChanges(dest: Destination, changes: Change[]) {
           cents(now.binding.preco) !== c.before || cents(now.binding.precoPromocional ?? 0) !== 0) {
         throw new LinkError("Vínculo alterado após a prévia.");
       }
+      await beforeWrite();
       await updateBlingProductStorePrice({ projectId: project, binding: now.binding, approvedPriceCents: c.after });
     }
   }

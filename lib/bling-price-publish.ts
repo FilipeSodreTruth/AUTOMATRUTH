@@ -1,3 +1,4 @@
+import { pendingPrice, priceChangeMessage, priceRequestSelect } from "./client-price-requests";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import {
@@ -231,6 +232,7 @@ export async function executeBlingPricePush(
             marketplace: batch.marketplace as Marketplace,
             storeId,
             batchId: batch.id,
+            previewedAt: batch.previewedAt,
             leaseToken: now,
             item
           }).catch((error: unknown) => {
@@ -510,7 +512,7 @@ export async function createBlingPricePreview(
           id: true,
           projectId: true,
           productReviewId: true,
-          marketplace: true,
+          ...priceRequestSelect,
           approvedPriceCents: true,
           inputHash: true,
           status: true,
@@ -519,6 +521,14 @@ export async function createBlingPricePreview(
       });
     if (!sameApprovals(approvals, currentApprovals)) {
       throw conflictError();
+    }
+
+    const blocked = new Set(currentApprovals.filter(a => pendingPrice(a)).map(a => a.productReviewId));
+    for (const item of items) {
+      if (blocked.has(item.parentProductReviewId)) {
+        item.status = "error";
+        item.message = priceChangeMessage;
+      }
     }
 
     for (const group of groups) {
@@ -814,6 +824,7 @@ async function processPushItem(input: {
   marketplace: Marketplace;
   storeId: number;
   batchId: string;
+  previewedAt: Date;
   leaseToken: Date;
   item: {
     id: string;
@@ -862,26 +873,25 @@ async function processPushItem(input: {
     });
   }
 
+  const approvalKey = { projectId: input.projectId, productReviewId: item.parentProductReviewId, marketplace: input.marketplace };
+  const readApproval = () => prisma.marketplacePriceApproval.findUnique({
+    where: { projectId_productReviewId_marketplace: approvalKey },
+    select: { id: true, updatedAt: true, ...priceRequestSelect }
+  });
+  let initialApproval;
   try {
-    const approval = await prisma.marketplacePriceApproval.findUnique({
-      where: {
-        projectId_productReviewId_marketplace: {
-          projectId: input.projectId,
-          productReviewId: item.parentProductReviewId,
-          marketplace: input.marketplace
-        }
-      },
-      select: { id: true }
-    });
-    if (!approval) {
+    const approval = await readApproval();
+    if (!approval || pendingPrice(approval)) {
       return complete({
-        id: item.id,
-        status: "error",
-        message: "Aprovação ausente ou revogada.",
-        httpStatus: null,
-        globalUnavailable: false
+        id: item.id, status: "error", message: approval ? priceChangeMessage : "Aprovação ausente ou revogada.",
+        httpStatus: null, globalUnavailable: false
       });
     }
+    if (approval.approvedAt > input.previewedAt) {
+      return complete({ id: item.id, status: "error", message: "A proposta mudou. Gere uma nova prévia.",
+        httpStatus: null, globalUnavailable: false });
+    }
+    initialApproval = approval;
     const state = await loadApprovalState(approval.id);
     if (
       state.status !== "approved" ||
@@ -993,6 +1003,24 @@ async function processPushItem(input: {
 
   await assertPushLease(input.batchId, input.leaseToken);
   try {
+    // Desabilitar o modo multiloja não libera uma gravação que ficou sem resposta.
+    const openPlan = await prisma.blingPricePlan.findFirst({
+      where: { projectId: input.projectId, productId: item.parentProductReviewId,
+        marketplace: input.marketplace, status: { in: ["processing", "uncertain"] } },
+      select: { id: true }
+    });
+    if (openPlan) {
+      return complete({ id: item.id, status: "error", message: "Confira o envio multiloja pendente antes de reenviar.",
+        httpStatus: null, globalUnavailable: false });
+    }
+    const current = await readApproval();
+    if (!current || current.id !== initialApproval.id || pendingPrice(current) ||
+        current.updatedAt.getTime() !== initialApproval.updatedAt.getTime()) {
+      return complete({ id: item.id, status: "error",
+        message: current && pendingPrice(current) ? priceChangeMessage : CONFLICT_MESSAGE,
+        httpStatus: null, globalUnavailable: false });
+    }
+    await assertPushLease(input.batchId, input.leaseToken);
     const updated = await updateBlingProductStorePrice({
       projectId: input.projectId,
       binding: lookup.binding,

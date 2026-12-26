@@ -9,6 +9,21 @@ export type PatchNote = {
 // refactor nao entram. Mais recente PRIMEIRO; 1-2 frases, sem termo tecnico.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-12-26",
+    title: "Ajustes do cliente antes de enviar preços",
+    description: "Quando o cliente pede ajuste, o envio daquele produto para a loja fica bloqueado. Reveja o preço e aprove uma nova proposta para liberar o envio."
+  },
+  {
+    date: "2026-12-26",
+    title: "Conferência de envios interrompidos",
+    description: "Em projetos com multiloja habilitado, abra Revisar e escolha Conferir envio para comparar os valores com o Bling. Encerrar a pendência não reenvia preços."
+  },
+  {
+    date: "2026-12-26",
+    title: "Retomada da importação de fotos",
+    description: "Se uma foto falhar, repita a importação do mesmo produto. As fotos já recebidas nessa tentativa usam o mesmo espaço e as referências salvas no cadastro são preservadas."
+  },
+  {
     date: "2026-12-25",
     title: "Confirmação de envio na vitrine",
     description: "O cliente vê quais ajustes de cadastro ainda estão em rascunho. Ao enviar um pedido de preço, recebe a confirmação e pode conferir a lista de ajustes que falta enviar."

@@ -2910,6 +2910,43 @@ describe("interface de precificacao por marketplace", () => {
     expect(sent).toContain("mercado_livre22");
   });
 
+  it("confere envio parcial sem repetir a gravação e encaminha o ajuste ao canal certo", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, req: RequestInit) => {
+      const body = JSON.parse(String(req.body));
+      calls.push(body.action);
+      if (body.action === "preview") return jsonResponse(body.market === "shopee"
+        ? { ok: false, recoveryId: "pendente", error: "Envio sem confirmação" }
+        : { ok: false, priceChange: true, error: "O cliente pediu ajuste." });
+      expect(body.planId).toBe("pendente");
+      if (body.action === "review") return jsonResponse({ ok: true, review: {
+        store: 5, skus: ["GAR", "GAR-AZ"], prices: [9693, 10000],
+        changes: ["GAR", "GAR-AZ"].map(sku => ({ sku, code: sku, state: "Multiloja", before: 10000, after: 9693 }))
+      } });
+      expect(body).toEqual({ action: "resolve", planId: "pendente", prices: [9693, 10000], checked: true });
+      return jsonResponse({ ok: true, resolved: true, outcome: "divergent" });
+    }));
+    await act(async () => root.render(createElement(MultiPublisher, {
+      projectId: "p", market: "shopee", products: [{ id: "gar", name: "Garrafa" }], enabled: true
+    })));
+    const button = (s: string) => Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes(s))!;
+    const click = async (s: string) => act(async () => button(s).click());
+    await click("Mercado Livre");
+    await click("Conferir vínculos");
+    await click("Garrafa");
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("/precificacao?marketplace=mercado_livre&ajuste=gar#ajuste-gar");
+    await click("Conferir envio");
+    expect(container.textContent).toContain("Preço confere");
+    expect(container.textContent).toContain("Preço diferente");
+    expect(container.textContent).toContain("GAR-AZ");
+    expect(button("Encerrar pendência").disabled).toBe(true);
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await click("Encerrar pendência");
+    expect(container.textContent).toContain("Nenhum preço foi reenviado");
+    expect(button("Confirmar envio")).toBeUndefined();
+    expect(calls).toEqual(["preview", "preview", "review", "resolve"]);
+  });
+
   it("confere duas lojas por seleção e exige confirmação do envio com aviso do ML", async () => {
     const calls: Record<string, string>[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, req: RequestInit) => {

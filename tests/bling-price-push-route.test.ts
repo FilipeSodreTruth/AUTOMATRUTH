@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   approvalFindUnique,
+  openPlan,
   batchFindUnique,
   batchUpdate,
   batchUpdateMany,
@@ -17,6 +18,7 @@ const {
   MockBlingExternalError
 } = vi.hoisted(() => ({
   approvalFindUnique: vi.fn(),
+  openPlan: vi.fn(),
   batchFindUnique: vi.fn(),
   batchUpdate: vi.fn(),
   batchUpdateMany: vi.fn(),
@@ -69,6 +71,7 @@ vi.mock("@/lib/prisma", () => ({
     project: { findUnique: projectFindUnique },
     projectMarketplaceConfig: { findUnique: configFindUnique },
     marketplacePriceApproval: { findUnique: approvalFindUnique },
+    blingPricePlan: { findFirst: openPlan },
     blingPricePushBatch: {
       findUnique: batchFindUnique,
       updateMany: batchUpdateMany,
@@ -192,6 +195,7 @@ const routeContext = {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(now);
+  openPlan.mockReset().mockResolvedValue(null);
   for (const mock of [
     approvalFindUnique,
     batchFindUnique,
@@ -231,6 +235,7 @@ beforeEach(() => {
     blingPricePushItem: { update: itemUpdate }
   }));
   approvalFindUnique.mockResolvedValue({
+    approvedAt: new Date(0), updatedAt: new Date(0), clientDecisions: [],
     id: "approval-1",
     projectId: "project-1",
     productReviewId: "parent-1",
@@ -510,6 +515,34 @@ describe("executeBlingPricePush", () => {
     expect(updateBlingProductStorePrice).toHaveBeenCalledTimes(1);
     expect(updateBlingProductStorePrice.mock.calls[0][0].binding.id)
       .toBe("binding-102");
+  });
+
+  it("preserva o bloqueio de envio incerto mesmo voltando ao fluxo antigo", async () => {
+    openPlan.mockResolvedValue({ id: "pendente" });
+    const result = await executeBlingPricePush(executeInput());
+    expect(updateBlingProductStorePrice).not.toHaveBeenCalled();
+    expect(result.items.every(i => i.message?.includes("multiloja"))).toBe(true);
+  });
+
+  it("exige outra prévia depois de nova aprovação pelo mesmo valor", async () => {
+    approvalFindUnique.mockResolvedValue({
+      id: "approval-1", marketplace: "shopee", approvedAt: now, updatedAt: now, clientDecisions: []
+    });
+    const result = await executeBlingPricePush(executeInput());
+    expect(updateBlingProductStorePrice).not.toHaveBeenCalled();
+    expect(result.items.every(i => i.message?.includes("prévia"))).toBe(true);
+  });
+
+  it("bloqueia o lote da família se o cliente pedir ajuste durante a consulta ao Bling", async () => {
+    let pending = false;
+    approvalFindUnique.mockImplementation(async () => ({
+      id: "approval-1", marketplace: "shopee", approvedAt: new Date(0), updatedAt: new Date(0),
+      clientDecisions: pending ? [{ decision: "changes", createdAt: new Date(), priceCents: 9490 }] : []
+    }));
+    findBlingProductStore.mockImplementation(async (_, id) => { pending = true; return binding(id); });
+    const result = await executeBlingPricePush(executeInput());
+    expect(updateBlingProductStorePrice).not.toHaveBeenCalled();
+    expect(result.items.every(i => i.message?.includes("cliente pediu ajuste"))).toBe(true);
   });
 
   it("relê aprovação antes de cada PUT e falha fechado se ela ficou desatualizada", async () => {

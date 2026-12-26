@@ -31,7 +31,7 @@ it("não inicia conferência sem permissão interna no projeto Bling selecionado
 it("envia o operador da sessão ao serviço e não revela erros internos", async () => {
   action.mockResolvedValueOnce({ planId: "mock-1" }).mockRejectedValueOnce(new Error("interno"));
   expect(await (await call()).json()).toEqual({ ok: true, planId: "mock-1" });
-  expect(action).toHaveBeenCalledWith("p", "u", body);
+  expect(action).toHaveBeenCalledWith("p", "u", body, false);
   const failed = await call();
   expect(failed.status).toBe(503);
   expect(await failed.text()).not.toContain("interno");
