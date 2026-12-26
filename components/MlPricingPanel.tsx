@@ -1,6 +1,6 @@
 "use client";
 
-import { MultiPublisher } from "@/components/pricing/MultiPublisher";
+import { BatchShortcut, MultiPublisher } from "@/components/pricing/MultiPublisher";
 
 import { Calculator, Percent, ChevronDown, ChevronRight, Download, ImageOff, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
@@ -533,6 +533,7 @@ export function MlPricingPanel({
         </label>
         <Button variant="secondary" className="h-9" onClick={selectAllVisible}>Selecionar todos</Button>
         <Button variant="secondary" className="h-9" onClick={() => setSelectedIds(new Set())}>Limpar seleção</Button>
+        {multiMode !== "off" && <BatchShortcut count={selectedIds.size} />}
       </div>
 
       <PricingCardGrid>

@@ -2838,6 +2838,78 @@ describe("interface de precificacao por marketplace", () => {
     vi.useRealTimers();
   });
 
+  it("não oferece confirmação de um lote incompleto se a consulta parar no meio", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ ok: true, planId: "a", name: "A", changes: [] }))
+      .mockRejectedValueOnce(new Error("offline")));
+    await act(async () => root.render(createElement(MultiPublisher, {
+      projectId: "project-1", market: "shopee", enabled: true,
+      products: [{ id: "a", name: "A" }, { id: "b", name: "B" }]
+    })));
+    const button = Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("Conferir vínculos"));
+    await act(async () => button!.click());
+    expect(container.textContent).toContain("Refaça a conferência");
+    expect(container.textContent).not.toContain("Confirmar envio");
+  });
+
+  it("agrupa por produto, busca variações e preserva a seleção ao filtrar pendências", async () => {
+    const products = Array.from({ length: 24 }, (_, i) => ({
+      id: String(i), name: "Garrafa", sku: "GAR-" + i
+    }));
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, req: RequestInit) => {
+      const { productId, market, action, planId } = JSON.parse(String(req.body));
+      if (action === "send") {
+        sent.push(planId);
+        return jsonResponse({ ok: true, sent: true });
+      }
+      if (productId === "22" && market === "shopee") return jsonResponse({ ok: false, error: "Vínculo ausente" });
+      const sku = "GAR-" + productId;
+      return jsonResponse({ ok: true, name: "Garrafa", skus: [sku, sku + "-VERDE"], store: 5,
+        planId: productId === "9" ? null : market + productId,
+        changes: [sku, sku + "-VERDE"].map(code => ({
+          sku: code, code: "Loja-" + code, before: 10500, after: 9693, state: "Multiloja"
+        })) });
+    }));
+    await act(async () => root.render(createElement(MultiPublisher, {
+      projectId: "project-1", market: "mercado_livre", products, enabled: true
+    })));
+    const button = (label: string) => Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes(label));
+    const click = async (label: string) => act(async () => button(label)!.click());
+    const list = () => container.querySelectorAll('button[aria-expanded]');
+    const search = () => container.querySelector<HTMLInputElement>('input[aria-label="Buscar no lote"]')!;
+    await click("Shopee");
+    await click("Conferir vínculos");
+    expect(list().length).toBe(8);
+    expect(container.textContent).not.toContain("GAR-22-VERDE");
+    expect(container.textContent).toContain("23 produtos para envio");
+    expect(container.textContent).toContain("1 produto com envio parcial");
+    expect(container.textContent).toContain("Shopee (22)");
+    await click("Próxima");
+    expect(container.textContent).toContain("GAR-9");
+    await click("Com pendência");
+    expect(list().length).toBe(1);
+    expect(container.textContent).toContain("GAR-22");
+    expect(button("Confirmar envio")).toBeUndefined();
+    await act(async () => (list()[0] as HTMLButtonElement).click());
+    expect(container.textContent).toContain("Vínculo ausente");
+    await click("Ver lote completo");
+    await act(async () => changeInput(search(), "gar-18-verde"));
+    expect(list().length).toBe(1);
+    expect(container.textContent).toContain("GAR-18");
+    const remove = container.querySelector<HTMLInputElement>('input[aria-label^="Enviar Garrafa"][aria-label$="Shopee"]')!;
+    await act(async () => remove.click());
+    await click("Ver lote completo");
+    expect(container.textContent).toContain("Shopee (21)");
+    expect(container.textContent).toContain("2 produtos com envio parcial");
+    await act(async () => container.querySelector<HTMLInputElement>('[aria-label="Entendi a sincronização automática"]')!.click());
+    await click("Confirmar envio");
+    expect(sent).toHaveLength(44);
+    expect(sent).not.toContain("shopee18");
+    expect(sent).not.toContain("shopee22");
+    expect(sent).toContain("mercado_livre22");
+  });
+
   it("confere duas lojas por seleção e exige confirmação do envio com aviso do ML", async () => {
     const calls: Record<string, string>[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, req: RequestInit) => {
@@ -2864,7 +2936,10 @@ describe("interface de precificacao por marketplace", () => {
     await click("Conferir vínculos");
     expect(calls).toHaveLength(4);
     expect(calls.every(x => x.action === "preview")).toBe(true);
+    expect(container.textContent).not.toContain("MLB321");
+    await click("Garrafa");
     expect(container.textContent).toContain("MLB321");
+    await click("bad");
     expect(container.textContent).toContain("Vínculo ausente");
     expect(container.textContent).toContain("96,93");
     expect(button("Confirmar envio").disabled).toBe(true);

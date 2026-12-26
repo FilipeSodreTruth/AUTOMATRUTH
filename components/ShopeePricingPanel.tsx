@@ -1,6 +1,6 @@
 "use client";
 
-import { MultiPublisher } from "@/components/pricing/MultiPublisher";
+import { BatchShortcut, MultiPublisher } from "@/components/pricing/MultiPublisher";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -470,6 +470,7 @@ export function ShopeePricingPanel({
         <Input aria-label="Buscar produto ou SKU" className="h-9 w-64" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar produto ou SKU" />
         <Button variant="secondary" className="h-9" onClick={() => setSelectedIds(new Set(visibleItems.map((item) => item.kind === "aguardando" ? item.product.id : (item.result.productReviewId ?? item.result.id))))}>Selecionar todos</Button>
         <Button variant="secondary" className="h-9" onClick={() => setSelectedIds(new Set())}>Limpar seleção</Button>
+        {multiMode !== "off" && <BatchShortcut count={selectedIds.size} />}
       </div>
 
       <PricingCardGrid>
