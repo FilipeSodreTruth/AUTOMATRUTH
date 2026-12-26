@@ -1,5 +1,6 @@
 "use client";
 
+import { MarketplacePriceTools } from "@/components/pricing/MarketplacePriceTools";
 import { BatchShortcut, MultiPublisher } from "@/components/pricing/MultiPublisher";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -560,7 +561,8 @@ function DecidedTikTokCard({
           {error && <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">{error}</p>}
         </Field>
       </div>
-      <div className="mt-3">
+      <MarketplacePriceTools result={result} presentation={presentation}
+        market="tiktok" affiliateBps={affiliateBps}>
         {approved ? (
           <Button variant="secondary" className="h-9 whitespace-nowrap px-3" disabled={Boolean(action)} onClick={onRevoke}>
             {action === "revoke" && <Loader2 size={15} className="animate-spin" />}
@@ -572,7 +574,7 @@ function DecidedTikTokCard({
             {action === "approve" ? "Aprovando..." : "Aprovar preço"}
           </Button>
         )}
-      </div>
+      </MarketplacePriceTools>
     </PricingCardShell>
   );
 }

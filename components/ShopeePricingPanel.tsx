@@ -1,5 +1,6 @@
 "use client";
 
+import { MarketplacePriceTools } from "@/components/pricing/MarketplacePriceTools";
 import { BatchShortcut, MultiPublisher } from "@/components/pricing/MultiPublisher";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -491,6 +492,7 @@ export function ShopeePricingPanel({
             />
           ) : (
             <DecidedShopeeCard key={item.result.id} result={item.result}
+              configReady={configReady && !configSaving && !configLoading}
               sellerType={normalizedSellerType}
               editedPrice={editedPrices[item.result.id]}
               editedCost={editedCosts[item.result.id]}
@@ -591,10 +593,11 @@ function AguardandoShopeeCard({
 }
 
 function DecidedShopeeCard({
-  result, sellerType, editedPrice, editedCost, approval, action, error, checked, onCheckboxClick, onToggle,
+  result, sellerType, configReady, editedPrice, editedCost, approval, action, error, checked, onCheckboxClick, onToggle,
   onEditPrice, onEditCost, onCommitCost, onApprove, onRevoke
 }: {
   result: ShopeePricingTableResult;
+  configReady: boolean;
   sellerType: ShopeeSellerType;
   editedPrice: string | undefined;
   editedCost: string | undefined;
@@ -658,7 +661,8 @@ function DecidedShopeeCard({
           {error && <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">{error}</p>}
         </Field>
       </div>
-      <div className="mt-3">
+      <MarketplacePriceTools result={result} presentation={presentation}
+        market="shopee" sellerType={sellerType} mismatch={sellerTypeMismatch} ready={configReady}>
         {approved ? (
           <Button variant="secondary" className="h-9 whitespace-nowrap px-3" disabled={Boolean(action)} onClick={onRevoke}>
             {action === "revoke" && <Loader2 size={15} className="animate-spin" />}
@@ -671,7 +675,7 @@ function DecidedShopeeCard({
             {action === "approve" ? "Aprovando..." : "Aprovar preço"}
           </Button>
         )}
-      </div>
+      </MarketplacePriceTools>
     </PricingCardShell>
   );
 }

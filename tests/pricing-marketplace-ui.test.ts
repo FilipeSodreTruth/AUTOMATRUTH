@@ -2955,6 +2955,63 @@ describe("interface de precificacao por marketplace", () => {
   });
 
 
+  it.each(["Shopee", "TikTok"])("mostra composição e recalcula promoções no cartão %s, sem salvar", async channel => {
+    const mock = vi.fn(async () => jsonResponse({ ok: true, configs: [] }));
+    vi.stubGlobal("fetch", mock);
+    const shop = channel === "Shopee";
+    const item = { ...shopeeResult(), desiredMarginPercent: 15, ...(!shop && {
+      rawMarketplaceFee: null, marketplaceFeeAmount: 6, fixedFeeAmount: 6, shippingCostAmount: 6
+    }) };
+    const props = {
+      projectId: "project-1", decidedResults: [item],
+      manualPricingProducts: [{ id: "product-1", name: "Produto", cost: 50, sku: "SKU-1", defaultPrice: null, thumbnail: null }]
+    };
+    await act(async () => root.render(shop ? createElement(ShopeePricingPanel, props) : createElement(TikTokPricingPanel, props)));
+    const button = (label: string) => Array.from(container.querySelectorAll("button")).find(b => b.textContent?.trim() === label);
+    const click = async (label: string) => {
+      expect(button(label), label).toBeDefined();
+      await act(async () => button(label)!.click());
+    };
+    const fill = async (label: string, value: string) =>
+      act(async () => changeInput(container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!, value));
+    const text = () => container.textContent?.replace(/\s/g, "");
+    await click("Todos");
+    mock.mockClear();
+    await click("Composição");
+    const composition = container.querySelector('[aria-label="Composição do preço"]')!.textContent?.replace(/\s/g, "");
+    expect(composition).toContain(shop ? "ComissãoR$14,00" : "ComissãoR$6,00");
+    expect(composition).toContain(shop ? "AdicionalCPFR$1,00" : "TaxadeserviçodeenvioR$6,00");
+    expect(composition).toContain(shop ? "LucroR$7,00" : "LucroR$24,00");
+    await click("Promoções");
+    expect(container.querySelector('[aria-label="Composição do preço"]')).toBeNull();
+    await fill("Desconto em porcentagem", "10");
+    await click("Conferir margem");
+    expect(text()).toContain("PreçofinalR$90,00");
+    expect(text()).toContain(shop ? "LucrocomdescontoR$4,00" : "LucrocomdescontoR$15,80");
+    expect(text()).toContain(shop ? "Abaixodametade15,00%" : "Atingeametade15,00%");
+    await click("Preço antes do desconto");
+    await fill("Desconto em porcentagem", "20");
+    expect(text()).toContain("PreçodereferênciaR$125,00");
+    await click("Margem alvo");
+    await fill("Margem final desejada", "10");
+    await click("Calcular desconto");
+    expect(text()).toContain("Margemfinal");
+    expect(text()).toContain("Atingeametadapromoçãode10,00%");
+    expect(text()).toContain("Metaoriginal15,00%");
+    expect(text()).not.toContain("Abaixodametade15,00%");
+    await click("Preço alvo");
+    await fill("Preço final desejado", "48,00");
+    await click("Conferir margem");
+    expect(text()).toContain(shop ? "Lucrocomdesconto-R$20,98" : "Lucrocomdesconto-R$18,56");
+    await fill("Preço de Produto Shopee", "120");
+    expect(text()).not.toContain("Lucrocomdesconto");
+    expect(text()).toContain("PreçosimuladoR$120,00");
+    await fill("Custo de Produto Shopee", "");
+    expect(text()).toContain("Informeocusto");
+    expect(mock).not.toHaveBeenCalled();
+  });
+
+
   it("abre composição e promoções no próprio cartão, sem salvar nem enviar ao Bling", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
       ok: true, scenarios: [{ listingTypeId: "gold_special", suggestedPrice: 120, netProfit: 19.2, netMarginPercent: 16 }]

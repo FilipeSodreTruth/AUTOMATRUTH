@@ -2,7 +2,8 @@
 
 import { BatchShortcut, MultiPublisher } from "@/components/pricing/MultiPublisher";
 
-import { Calculator, Percent, ChevronDown, ChevronRight, Download, ImageOff, Search, SlidersHorizontal, X } from "lucide-react";
+import { PriceToolButtons } from "@/components/pricing/PriceToolButtons";
+import { ChevronDown, ChevronRight, Download, ImageOff, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Input, Select } from "@/components/ui";
@@ -783,20 +784,9 @@ function DecidedMlCard({
           onClick={() => setExpanded(open ? null : "details")} aria-label={`Detalhes de ${result.productName}`} aria-expanded={open}>
           {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />} Detalhes
         </button>
-        {result.suggestedPrice != null && result.suggestedPrice > 0 && ([
-          ["composition", "Composição", Calculator], ["promo", "Promoções", Percent]
-        ] as const).map(([key, title, Icon]) => (
-          <button key={key} type="button" aria-expanded={expanded === key} aria-label={`${title} de ${result.productName}`}
-            onClick={() => setExpanded(expanded === key ? null : key)}
-            className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors hover:bg-[var(--panel-inset)]"
-            style={{
-              borderColor: expanded === key ? "var(--accent)" : "var(--line)",
-              color: key === "promo" || expanded === key ? "var(--accent)" : "var(--ink)",
-              background: expanded === key ? "color-mix(in srgb, var(--accent) 8%, transparent)" : undefined
-            }}>
-            <Icon size={14} />{title}
-          </button>
-        ))}
+        {result.suggestedPrice != null && result.suggestedPrice > 0 && (
+          <PriceToolButtons name={result.productName} expanded={expanded === "details" ? null : expanded} setExpanded={setExpanded} />
+        )}
       </div>
       {expanded === "composition" && <MlPriceComposition result={result} />}
       {expanded === "promo" && (

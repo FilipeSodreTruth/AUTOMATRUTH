@@ -10,6 +10,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-12-25",
+    title: "Composição e promoções na Shopee e no TikTok Shop",
+    description: "No cartão do produto, confira as despesas e simule o desconto que mantém a margem desejada. A simulação usa as tarifas do preço final e mostra separadamente o resultado com afiliado no TikTok."
+  },
+  {
+    date: "2026-12-25",
     title: "Conferência por produto no Bling",
     description: "O lote reúne as lojas em uma linha por produto. Filtre pendências, busque pelo SKU de uma variação e abra o produto para conferir preços anteriores e vínculos."
   },
