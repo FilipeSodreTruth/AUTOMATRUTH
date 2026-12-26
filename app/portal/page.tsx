@@ -10,10 +10,12 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
   if (!id || typeof id !== "string") notFound();
   const project = await prisma.project.findFirst({
     where: { id, deletedAt: null, archivedAt: null },
-    select: { id: true, name: true, ownerId: true }
+    select: { id: true, name: true, ownerId: true, portal: { select: { pricingFields: true } } }
   });
   if (!project) notFound();
   const user = await getSessionUser();
   if (!user || !(await ensureProjectAccess(user, project))) notFound();
-  return <Preview id={id} name={project.name} viewer={false} fields={pricingFields} />;
+  const fields = project.portal?.pricingFields.includes("price_review")
+    ? pricingFields : pricingFields.filter(f => f !== "price_review");
+  return <Preview id={id} name={project.name} viewer={false} fields={fields} />;
 }

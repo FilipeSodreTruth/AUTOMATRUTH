@@ -950,7 +950,22 @@ model PricingListingScenario {
   @@index([pricingProductResultId])
 }
 
+model PortalPriceDecision {
+  id            String   @id @default(cuid())
+  approvalId    String
+  version       String
+  priceCents    Int
+  decision      String
+  comment       String?
+  actor         String
+  createdAt     DateTime @default(now())
+  approval      MarketplacePriceApproval @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+
+  @@unique([approvalId, version])
+}
+
 model MarketplacePriceApproval {
+  clientDecisions PortalPriceDecision[]
   id                       String                  @id @default(cuid())
   projectId                String
   productReviewId          String

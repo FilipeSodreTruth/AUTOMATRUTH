@@ -10,6 +10,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-12-25",
+    title: "Aprovação de preços na vitrine",
+    description: "Ative a aprovação de preços ao compartilhar a vitrine. O cliente pode comparar plataformas por produto, aprovar os valores ou pedir ajustes com comentário. Acompanhe as respostas na prévia do projeto."
+  },
+  {
+    date: "2026-12-25",
     title: "Composição e promoções na Shopee e no TikTok Shop",
     description: "No cartão do produto, confira as despesas e simule o desconto que mantém a margem desejada. A simulação usa as tarifas do preço final e mostra separadamente o resultado com afiliado no TikTok."
   },

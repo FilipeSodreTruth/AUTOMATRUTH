@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Search, X, ZoomIn } from "lucide-react";
 import { Platform, TruthLogo } from "./Brand";
 import { ProductNotes, ReviewBar, useReview } from "./Review";
 import type { ReviewView } from "@/lib/review";
-import { markets, type Price } from "@/lib/portal-pricing";
+import { markets, type Price, type PriceReview } from "@/lib/portal-pricing";
 import { Summary, PriceTable, PriceDetails } from "./Prices";
 
 type Item = { id: string; prices: Price[]; sku: string | null; title: string; photos: string[]; description: string };
@@ -35,11 +35,20 @@ function Photo({ url, title, primary = false }: { url?: string; title: string; p
       </span>;
 }
 
-export default function Catalog({ name, viewer, items, review }: { name: string; viewer: boolean; items: Item[]; review?: ReviewView }) {
+export default function Catalog({ name, viewer, items: initial, review }: { name: string; viewer: boolean; items: Item[]; review?: ReviewView }) {
   const api = useReview(review);
   const [onlyNotes, setOnlyNotes] = useState(false);
   const [market, setMarket] = useState("");
-  const [table, setTable] = useState(false);
+  const [answers, update] = useState<Record<string, PriceReview>>({});
+  function save(responses: PriceReview[]) {
+    update(previous => ({ ...previous, ...Object.fromEntries(responses.map(r => [r.version,r])) }));
+  }
+  const items = initial.map(p => ({ ...p, prices: p.prices.map(r =>
+    r.review && answers[r.review.version] ? { ...r, review: answers[r.review.version] } : r) }));
+  const reviewing = items.some(p => p.prices.some(r => r.review));
+  const [table, setTable] = useState(viewer && reviewing);
+  const [status, filter] = useState("");
+  const [navigation, freeze] = useState(new Set<string>());
   const available = Object.keys(markets).filter(m => items.some(p => p.prices.some(row => row.market === m)));
   const priced = available.length > 0;
   const [query, search] = useState("");
@@ -50,7 +59,13 @@ export default function Catalog({ name, viewer, items, review }: { name: string;
   const dialog = useRef<HTMLDialogElement>(null);
   const zoom = useRef<HTMLDialogElement>(null);
   const noted = (id: string) => !!api?.review.notes.some(n => n.productId === id);
-  const matches = items.filter(p => (!onlyNotes || noted(p.id)) && [p.title, p.sku || ""].some(s => s.toLowerCase().includes(query.trim().toLowerCase())));
+  const found = items.filter(p => (!onlyNotes || noted(p.id)) && [p.title, p.sku || ""].some(s => s.toLowerCase().includes(query.trim().toLowerCase())));
+  const filtered = found.map(p => ({ ...p, prices: p.prices.filter(r => !market || r.market === market) }));
+  const proposals = filtered.flatMap(p => p.prices).filter(r => r.review);
+  const visible = filtered.filter(p => !table || (p.prices.length && (!status ||
+    p.prices.some(r => r.review && (r.review.decision ?? "pending") === status))));
+  // Durante a resposta, preserve a posição na lista de pendentes até fechar o produto.
+  const matches = open ? filtered.filter(p => navigation.has(p.id)) : visible;
   const item = matches[index];
   const specs = extractSpecs(item?.description || "");
   const ahead = matches[index + direction];
@@ -82,6 +97,7 @@ export default function Catalog({ name, viewer, items, review }: { name: string;
 
   function go(i: number) {
     setDirection(open && i < index ? -1 : 1);
+    if (!open) freeze(new Set(visible.map(p => p.id)));
     setOpen(true);
     select(i);
     show(0);
@@ -97,31 +113,44 @@ export default function Catalog({ name, viewer, items, review }: { name: string;
       }}>Sair</button> : <a href="/projects">Voltar aos projetos</a>}
     </header>
     <section className="my-9 flex flex-wrap items-end justify-between gap-5">
-      <div><p className="text-xs uppercase tracking-widest text-[var(--accent)]">{api ? "Revisão do cadastro" : "Prévia de anúncios · Somente leitura"}</p>
+      <div><p className="text-xs uppercase tracking-widest text-[var(--accent)]">{reviewing ? (viewer ? "Revisão de preços" : "Respostas do cliente") : api ? "Revisão do cadastro" : "Prévia de anúncios · Somente leitura"}</p>
         <h1 className="mt-2 text-4xl" style={{ fontFamily: "var(--font-serif)" }}>{name}</h1></div>
       <label className="flex w-full items-center gap-3 rounded-full border border-[var(--line-neutral)] px-5 py-3 focus-within:border-[var(--accent)] sm:w-80">
         <Search size={18}/><input type="search" aria-label="Buscar por título ou SKU" placeholder="Buscar por título ou SKU"
           className="min-w-0 flex-1 bg-transparent outline-none" value={query} onChange={e => { select(0); show(0); search(e.target.value); }}/>
       </label>
     </section>
-    {api && <ReviewBar api={api} onlyNotes={onlyNotes} setOnlyNotes={v => { select(0); show(0); setOnlyNotes(v); }}/>}
+    {api && !(table && reviewing) && <ReviewBar api={api} onlyNotes={onlyNotes} setOnlyNotes={v => { select(0); show(0); setOnlyNotes(v); }}/>}
     {priced && <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <div className="flex rounded-full border border-[var(--line)] p-1">
         {["Vitrine", "Precificação"].map((label,i) => <button key={label} aria-pressed={table === !!i}
-          onClick={() => setTable(!!i)} className="rounded-full px-5 py-2 text-sm aria-pressed:bg-[var(--accent)] aria-pressed:text-[var(--accent-ink)]">{label}</button>)}
+          onClick={() => { setTable(!!i); setOnlyNotes(false); select(0); }} className="rounded-full px-5 py-2 text-sm aria-pressed:bg-[var(--accent)] aria-pressed:text-[var(--accent-ink)]">{label}</button>)}
       </div>
       <div role="group" aria-label="Plataforma" className="flex max-w-full flex-wrap items-center gap-2">
         {["", ...available].map(m => <button key={m} type="button" aria-pressed={market === m}
-          onClick={() => setMarket(m)}
+          onClick={() => { setMarket(m); select(0); }}
           className="focus-ring inline-flex h-11 items-center rounded-full border border-[var(--line-neutral)] px-3 text-sm transition hover:border-[var(--accent)] aria-pressed:border-[var(--accent)] aria-pressed:bg-[rgb(var(--accent-rgb)/0.09)]">
           {m ? <Platform market={m}/> : "Todas"}
         </button>)}
       </div>
     </div>}
-    <p className="mb-4 text-sm text-[var(--muted)]">{matches.length || "Nenhum"} {matches.length > 1 ? "produtos" : "produto"}</p>
-    {table && priced ? <PriceTable items={matches} market={market} go={go}/> :
+    {table && reviewing && <section className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4 text-sm">
+      <div>
+        <p className="font-medium" aria-live="polite">{proposals.filter(r => r.review?.decision).length} de {proposals.length} preços respondidos</p>
+        <p className="mt-1 text-[var(--muted)]">{viewer ? "Abra um produto para comparar, aprovar ou pedir ajustes por plataforma." : "Abra um produto para conferir os comentários do cliente."}</p>
+      </div>
+      <select aria-label="Resposta do cliente" value={status} onChange={e => { filter(e.target.value); select(0); }}
+        className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
+        <option value="">Todas as respostas</option>
+        <option value="pending">Aguardando resposta</option>
+        <option value="approved">Aprovados pelo cliente</option>
+        <option value="changes">Ajustes solicitados</option>
+      </select>
+    </section>}
+    <p className="mb-4 text-sm text-[var(--muted)]">{visible.length || "Nenhum"} {visible.length > 1 ? "produtos" : "produto"}</p>
+    {table && priced ? <PriceTable items={visible} market={market} go={go}/> :
     <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-      {matches.map((p,i) => <button key={i} onClick={() => go(i)}
+      {visible.map((p,i) => <button key={i} onClick={() => go(i)}
         className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-2 text-left transition hover:border-[var(--accent)]">
         <div className="aspect-square"><Photo url={p.photos[0]} title={p.title}/></div>
         <div className="p-2 sm:p-4">
@@ -140,13 +169,17 @@ export default function Catalog({ name, viewer, items, review }: { name: string;
         <button aria-label="Próximo produto" disabled={index+1 >= matches.length} className="disabled:opacity-30" onClick={() => go(index+1)}><ChevronRight/></button>
         <button aria-label="Fechar" className="ml-auto" onClick={() => dialog.current?.close()}><X/></button>
       </div>
-      {open && item && <article className="grid grid-cols-1 gap-6 p-4 md:grid-cols-[54%_minmax(0,1fr)] md:gap-8 md:p-8">
-        <div className="grid min-w-0 grid-cols-1 gap-3 self-start md:grid-cols-[72px_minmax(0,1fr)]">
-          <div className="order-last flex min-w-0 gap-2 overflow-auto pb-1 md:order-first md:max-h-[58vh] md:flex-col">
+      {open && item && <article className={priced
+        ? "grid grid-cols-1 gap-6 p-4 lg:grid-cols-[34%_minmax(0,1fr)] lg:gap-8 lg:p-8"
+        : "grid grid-cols-1 gap-6 p-4 md:grid-cols-[54%_minmax(0,1fr)] md:gap-8 md:p-8"}>
+        <div className={"mx-auto grid w-full min-w-0 grid-cols-1 gap-3 self-start lg:max-w-none " +
+          (priced ? "max-w-[14rem] sm:max-w-xs " : "") +
+          (item.photos.length > 1 ? "md:grid-cols-[72px_minmax(0,1fr)]" : "")}>
+          {item.photos.length > 1 && <div className="order-last flex min-w-0 gap-2 overflow-auto pb-1 md:order-first md:max-h-[58vh] md:flex-col">
             {item.photos.map((url,i) => <button key={i} aria-label={`Foto ${i+1}`} aria-pressed={photo===i} onClick={() => show(i)}
               className="h-16 w-16 shrink-0 rounded-xl border-2 border-transparent aria-pressed:border-[var(--accent)]">
               <Photo url={url} title={item.title}/></button>)}
-          </div>
+          </div>}
           <button aria-label="Ampliar foto" disabled={!item.photos.length} onClick={() => zoom.current?.showModal()}
             className="relative block aspect-square w-full min-w-0 self-start overflow-hidden rounded-xl cursor-zoom-in">
             <Photo primary url={item.photos[photo]} title={item.title}/>
@@ -156,7 +189,7 @@ export default function Catalog({ name, viewer, items, review }: { name: string;
         <div className="min-w-0 break-words">
           {item.sku && <p className="text-sm text-[var(--accent)]">SKU {item.sku}</p>}
           <h2 className="mt-2 text-xl font-semibold leading-snug tracking-tight lg:text-2xl">{item.title}</h2>
-          {priced && <PriceDetails key={index} rows={item.prices.filter(row => !market || row.market === market)}/>}
+          {priced && <PriceDetails key={item.id} rows={item.prices} productId={item.id} save={viewer ? save : undefined}/>}
           {specs.length > 0 && <>
             <h3 className="mb-3 mt-6 font-semibold">Ficha técnica</h3>
             <dl className="overflow-hidden rounded-xl border border-[var(--line)] text-sm">
@@ -171,7 +204,7 @@ export default function Catalog({ name, viewer, items, review }: { name: string;
           <h3 className="mb-3 text-xl font-semibold">Descrição do produto</h3>
           <p className="max-w-[88ch] whitespace-pre-line break-words leading-7">{item.description || "Descrição em preparação"}</p>
         </section>
-        {api && <ProductNotes key={item.id} api={api} productId={item.id} photo={photo} photoUrl={item.photos[photo]}/>}
+        {api && !(table && reviewing) && <ProductNotes key={item.id} api={api} productId={item.id} photo={photo} photoUrl={item.photos[photo]}/>}
       </article>}
     </dialog>
     <dialog ref={zoom} aria-label="Foto ampliada" className="m-auto h-[95dvh] w-[95vw] rounded-xl backdrop:bg-black/90">

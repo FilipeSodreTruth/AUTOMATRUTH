@@ -1,3 +1,4 @@
+import { proposalsFor } from "./portal-price-decisions";
 import { prisma } from "./prisma";
 import { buildShopeeCalculation, buildTikTokCalculation, moneyToCents } from "./marketplace-pricing";
 import { markets, visiblePrice, type Price } from "./portal-pricing";
@@ -30,22 +31,33 @@ export async function portalPrices(projectId: string, fields: string[]) {
   function add(id: string, raw: Price) {
     const row = visiblePrice(raw, fields);
     if (!row || !(row.price > 0)) return;
+    if (row.approved && raw.review && fields.includes("price_review")) {
+      row.review = raw.review;
+      row.variantCount = raw.variantCount;
+    }
     const list = prices.get(id) ?? [];
     if (!list.some(x => x.market === row.market && x.type === row.type && x.price === row.price)) list.push(row);
     prices.set(id, list);
   }
   // O retrato da aprovação corresponde ao preço efetivamente aprovado, mesmo após outra rodada.
-  const approvals = await prisma.marketplacePriceApproval.findMany({
-    where: { projectId, status: "approved", invalidatedAt: null, marketplace: { in: Object.keys(markets) } },
-    select: { productReviewId: true, approvedPriceCents: true, marketplace: true, calculationSnapshot: true }
-  });
+  const approvals = await proposalsFor(prisma, projectId);
+  const reviewing = fields.includes("price_review");
+  const decisions = reviewing && approvals.length ? await prisma.portalPriceDecision.findMany({
+    where: { version: { in: approvals.map(a => a.version) }, approval: { projectId } },
+    select: { version: true, decision: true, comment: true }
+  }) : [];
+  const byVersion = new Map(decisions.map(d => [d.version, d]));
   for (const a of approvals) {
-    const price = a.approvedPriceCents / 100;
-    let snapshot;
-    try { snapshot = JSON.parse(a.calculationSnapshot); } catch { continue; }
-    if (snapshot?.projectId !== projectId || snapshot.productReviewId !== a.productReviewId ||
-        snapshot.marketplace !== a.marketplace || snapshot.approvedPriceCents !== a.approvedPriceCents) continue;
-    add(a.productReviewId, calculated(a.marketplace, price, true, hundredths(snapshot.costCents), snapshot.calculation ?? {}));
+    if (reviewing && !a.current) continue;
+    const row = calculated(a.marketplace, a.approvedPriceCents / 100, true,
+      hundredths(a.snapshot.costCents), a.snapshot.calculation ?? {});
+    const saved = byVersion.get(a.version);
+    row.review = { version: a.version };
+    if (saved && (saved.decision === "approved" || saved.decision === "changes")) {
+      row.review = { ...saved, decision: saved.decision };
+    }
+    row.variantCount = a.variantCount;
+    add(a.productReviewId, row);
   }
   if (!fields.includes("simulations")) return prices;
   for (const marketplace of Object.keys(markets)) {
