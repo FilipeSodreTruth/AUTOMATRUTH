@@ -69,9 +69,9 @@ it.runIf(local)("limita decisões à vitrine autorizada e à versão atual em um
   await prisma.productReview.delete({where:{id:variant.id}});
   expect(await send({...body,productId:"outro"})).toBe(409);
   expect(await send({...body,proposals:[proposals[0],{...proposals[1],version:"0".repeat(64)}]})).toBe(409);
-  expect(await prisma.portalPriceDecision.count()).toBe(0);
+  expect(await prisma.portalPriceDecision.count({ where: { approval: { projectId } } })).toBe(0);
   expect((await Promise.all([send(),send()])).sort()).toEqual([200,409]);
-  expect(await prisma.portalPriceDecision.count()).toBe(2);
+  expect(await prisma.portalPriceDecision.count({ where: { approval: { projectId } } })).toBe(2);
   expect((await rows())[0].review).toEqual({version:proposals[0].version,decision:"changes",comment:"Rever frete"});
   expect((await rows(["price"]))[0].review).toBeUndefined();
   const open = () => openPriceRequests([projectId],product.id);

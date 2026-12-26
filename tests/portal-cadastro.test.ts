@@ -50,5 +50,5 @@ it.runIf(local)("separa os rascunhos, entrega o lote à equipe e volta para o ge
   expect((await run("gestor","approve")).ok).toBe(true);
   expect((await run("cliente","approve")).ok).toBe(true);
   expect((await phase()).phase).toBe("cliente_aprovado");
-  expect(await prisma.portalPriceDecision.count()).toBe(0);
+  expect(await prisma.portalPriceDecision.count({ where: { approval: { projectId } } })).toBe(0);
 });
