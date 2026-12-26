@@ -104,11 +104,19 @@ async function importProduct(form: FormData) {
   if (addPhotos) {
     try {
       const urls: string[] = [];
-      for (const [i, file] of files.entries()) {
+      for (const file of files) {
         const img = await normalizeForUpload(await file.arrayBuffer(), file.type || "image/jpeg", "jpg");
-        urls.push((await uploadImage(`${projectId}/${id}/airef/${Date.now()}-${i}.${img.ext}`, img.bytes, img.contentType)).publicUrl);
+        // O upsert repete o mesmo objeto após uma falha parcial, mesmo se a ordem mudar.
+        const digest = createHash("sha256").update(img.bytes).digest("hex");
+        const path = `${projectId}/${id}/airef/import-${digest}.${img.ext}`;
+        urls.push((await uploadImage(path, img.bytes, img.contentType)).publicUrl);
       }
-      await prisma.productReview.update({ where: { id }, data: { aiReferenceImages: toJsonString(urls), aiReferenceSource: "own" } });
+      const saved = await prisma.productReview.updateMany({
+        where: { id, projectId, aiReferenceImages: existing?.aiReferenceImages ?? null },
+        data: { aiReferenceImages: toJsonString(urls), aiReferenceSource: "own" }
+      });
+      if (!saved.count) return NextResponse.json({ ok: true, created: !existing, photos: 0,
+        warning: "As referências mudaram durante a importação. Confira as fotos no cadastro." });
     } catch (error) {
       console.error("[crm] foto do produto nao salva", id, error);
       return NextResponse.json({ ok: true, created: !existing, photos: 0, warning: "Produto entrou, mas as fotos não. Importe de novo para completar." });
