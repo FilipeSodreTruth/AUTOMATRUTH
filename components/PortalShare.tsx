@@ -68,10 +68,10 @@ export function PortalShare({ id, name }: { id: string; name: string }) {
           onChange={e => setFields(e.target.checked ? ["price"] : [])}/> Mostrar preço e plataforma</label>
         {fields.includes("price") && <>
           <p className="text-xs text-[var(--muted)]">Selecione os dados que o cliente poderá consultar. Lucro e valor a receber juntos permitem calcular o custo.</p>
-          {[...metrics, "simulations" as const].map(key => <label key={key}>
+          {[...metrics, "price_review" as const, "simulations" as const].map(key => <label key={key}>
             <input type="checkbox" checked={fields.includes(key)}
               onChange={e => setFields(e.target.checked ? [...fields,key] : fields.filter(k => k !== key))}/>
-            {" "}{key === "simulations" ? "Incluir preços simulados" : labels[key]}
+            {" "}{key === "price_review" ? "Permitir ao cliente aprovar preços ou pedir ajustes" : key === "simulations" ? "Incluir preços simulados" : labels[key]}
           </label>)}
         </>}
         {access && <Button variant="secondary" onClick={() => void request("PATCH")}>Salvar visibilidade</Button>}

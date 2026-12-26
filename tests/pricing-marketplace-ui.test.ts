@@ -44,6 +44,7 @@ vi.mock("@/lib/prisma", () => ({
   }
 }));
 
+import { MultiPublisher } from "@/components/pricing/MultiPublisher";
 import PricingPage from "@/app/precificacao/page";
 import { BlingPricePublisher } from "@/components/BlingPricePublisher";
 import { MlPricingPanel } from "@/components/MlPricingPanel";
@@ -2669,7 +2670,7 @@ describe("interface de precificacao por marketplace", () => {
     expect(errorRow?.textContent).not.toContain("Conflito");
     expect(container.textContent).toContain("R$ 0,00");
     expect(container.textContent).toContain(
-      "A sincronização com o marketplace continua manual no Bling"
+      "A Gestão de Anúncios pode sincronizar o preço automaticamente"
     );
     expect(container.textContent).toContain("Confirmar envio ao Bling");
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -2835,6 +2836,226 @@ describe("interface de precificacao por marketplace", () => {
       .find((button) => button.textContent?.startsWith("Aprovar preço"));
     expect(approve?.disabled).toBe(true);
     vi.useRealTimers();
+  });
+
+  it("não oferece confirmação de um lote incompleto se a consulta parar no meio", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ ok: true, planId: "a", name: "A", changes: [] }))
+      .mockRejectedValueOnce(new Error("offline")));
+    await act(async () => root.render(createElement(MultiPublisher, {
+      projectId: "project-1", market: "shopee", enabled: true,
+      products: [{ id: "a", name: "A" }, { id: "b", name: "B" }]
+    })));
+    const button = Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("Conferir vínculos"));
+    await act(async () => button!.click());
+    expect(container.textContent).toContain("Refaça a conferência");
+    expect(container.textContent).not.toContain("Confirmar envio");
+  });
+
+  it("agrupa por produto, busca variações e preserva a seleção ao filtrar pendências", async () => {
+    const products = Array.from({ length: 24 }, (_, i) => ({
+      id: String(i), name: "Garrafa", sku: "GAR-" + i
+    }));
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, req: RequestInit) => {
+      const { productId, market, action, planId } = JSON.parse(String(req.body));
+      if (action === "send") {
+        sent.push(planId);
+        return jsonResponse({ ok: true, sent: true });
+      }
+      if (productId === "22" && market === "shopee") return jsonResponse({ ok: false, error: "Vínculo ausente" });
+      const sku = "GAR-" + productId;
+      return jsonResponse({ ok: true, name: "Garrafa", skus: [sku, sku + "-VERDE"], store: 5,
+        planId: productId === "9" ? null : market + productId,
+        changes: [sku, sku + "-VERDE"].map(code => ({
+          sku: code, code: "Loja-" + code, before: 10500, after: 9693, state: "Multiloja"
+        })) });
+    }));
+    await act(async () => root.render(createElement(MultiPublisher, {
+      projectId: "project-1", market: "mercado_livre", products, enabled: true
+    })));
+    const button = (label: string) => Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes(label));
+    const click = async (label: string) => act(async () => button(label)!.click());
+    const list = () => container.querySelectorAll('button[aria-expanded]');
+    const search = () => container.querySelector<HTMLInputElement>('input[aria-label="Buscar no lote"]')!;
+    await click("Shopee");
+    await click("Conferir vínculos");
+    expect(list().length).toBe(8);
+    expect(container.textContent).not.toContain("GAR-22-VERDE");
+    expect(container.textContent).toContain("23 produtos para envio");
+    expect(container.textContent).toContain("1 produto com envio parcial");
+    expect(container.textContent).toContain("Shopee (22)");
+    await click("Próxima");
+    expect(container.textContent).toContain("GAR-9");
+    await click("Com pendência");
+    expect(list().length).toBe(1);
+    expect(container.textContent).toContain("GAR-22");
+    expect(button("Confirmar envio")).toBeUndefined();
+    await act(async () => (list()[0] as HTMLButtonElement).click());
+    expect(container.textContent).toContain("Vínculo ausente");
+    await click("Ver lote completo");
+    await act(async () => changeInput(search(), "gar-18-verde"));
+    expect(list().length).toBe(1);
+    expect(container.textContent).toContain("GAR-18");
+    const remove = container.querySelector<HTMLInputElement>('input[aria-label^="Enviar Garrafa"][aria-label$="Shopee"]')!;
+    await act(async () => remove.click());
+    await click("Ver lote completo");
+    expect(container.textContent).toContain("Shopee (21)");
+    expect(container.textContent).toContain("2 produtos com envio parcial");
+    await act(async () => container.querySelector<HTMLInputElement>('[aria-label="Entendi a sincronização automática"]')!.click());
+    await click("Confirmar envio");
+    expect(sent).toHaveLength(44);
+    expect(sent).not.toContain("shopee18");
+    expect(sent).not.toContain("shopee22");
+    expect(sent).toContain("mercado_livre22");
+  });
+
+  it("confere duas lojas por seleção e exige confirmação do envio com aviso do ML", async () => {
+    const calls: Record<string, string>[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, req: RequestInit) => {
+      expect(url).toContain("/bling-prices/multi");
+      const data = JSON.parse(String(req.body));
+      calls.push(data);
+      if (data.action === "send") return jsonResponse({ ok: true, sent: true });
+      if (data.productId === "bad") return jsonResponse({ ok: false, error: "Vínculo ausente" });
+      const ml = data.market === "mercado_livre";
+      return jsonResponse({ ok: true, name: "Garrafa", skus: ["GAR", "GAR-P"], store: 5, planId: data.market,
+        changes: [{ sku: "GAR", code: ml ? "MLB321" : "SH123", before: 10500, after: ml ? 10000 : 9693, state: ml ? "Pausado" : "Multiloja" }]
+      });
+    }));
+    const render = async (ids: string[], enabled: boolean) => {
+      await act(async () => root.render(createElement(MultiPublisher, {
+        projectId: "project-1", market: "mercado_livre", products: ids.map(id => ({ id, name: id })), enabled
+      })));
+    };
+    const button = (s: string) => Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes(s))!;
+    const click = async (s: string) => act(async () => button(s).click());
+    await render(["p", "bad"], true);
+    await click("Shopee");
+    expect(calls).toEqual([]);
+    await click("Conferir vínculos");
+    expect(calls).toHaveLength(4);
+    expect(calls.every(x => x.action === "preview")).toBe(true);
+    expect(container.textContent).not.toContain("MLB321");
+    await click("Garrafa");
+    expect(container.textContent).toContain("MLB321");
+    await click("bad");
+    expect(container.textContent).toContain("Vínculo ausente");
+    expect(container.textContent).toContain("96,93");
+    expect(button("Confirmar envio").disabled).toBe(true);
+    await act(async () => container.querySelector<HTMLInputElement>('[aria-label="Entendi a sincronização automática"]')!.click());
+    await click("Confirmar envio");
+    expect(calls.slice(4)).toEqual([{ action: "send", planId: "mercado_livre", acknowledgeSync: true }, { action: "send", planId: "shopee" }]);
+    expect(container.textContent).toContain("Confirmado no Bling");
+    await render(["p2"], false);
+    expect(container.textContent).not.toContain("MLB321");
+    await click("Conferir vínculos");
+    expect(container.textContent).toContain("Somente consulta");
+    expect(button("Confirmar envio")).toBeUndefined();
+  });
+
+
+  it.each(["Shopee", "TikTok"])("mostra composição e recalcula promoções no cartão %s, sem salvar", async channel => {
+    const mock = vi.fn(async () => jsonResponse({ ok: true, configs: [] }));
+    vi.stubGlobal("fetch", mock);
+    const shop = channel === "Shopee";
+    const item = { ...shopeeResult(), desiredMarginPercent: 15, ...(!shop && {
+      rawMarketplaceFee: null, marketplaceFeeAmount: 6, fixedFeeAmount: 6, shippingCostAmount: 6
+    }) };
+    const props = {
+      projectId: "project-1", decidedResults: [item],
+      manualPricingProducts: [{ id: "product-1", name: "Produto", cost: 50, sku: "SKU-1", defaultPrice: null, thumbnail: null }]
+    };
+    await act(async () => root.render(shop ? createElement(ShopeePricingPanel, props) : createElement(TikTokPricingPanel, props)));
+    const button = (label: string) => Array.from(container.querySelectorAll("button")).find(b => b.textContent?.trim() === label);
+    const click = async (label: string) => {
+      expect(button(label), label).toBeDefined();
+      await act(async () => button(label)!.click());
+    };
+    const fill = async (label: string, value: string) =>
+      act(async () => changeInput(container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!, value));
+    const text = () => container.textContent?.replace(/\s/g, "");
+    await click("Todos");
+    mock.mockClear();
+    await click("Composição");
+    const composition = container.querySelector('[aria-label="Composição do preço"]')!.textContent?.replace(/\s/g, "");
+    expect(composition).toContain(shop ? "ComissãoR$14,00" : "ComissãoR$6,00");
+    expect(composition).toContain(shop ? "AdicionalCPFR$1,00" : "TaxadeserviçodeenvioR$6,00");
+    expect(composition).toContain(shop ? "LucroR$7,00" : "LucroR$24,00");
+    await click("Promoções");
+    expect(container.querySelector('[aria-label="Composição do preço"]')).toBeNull();
+    await fill("Desconto em porcentagem", "10");
+    await click("Conferir margem");
+    expect(text()).toContain("PreçofinalR$90,00");
+    expect(text()).toContain(shop ? "LucrocomdescontoR$4,00" : "LucrocomdescontoR$15,80");
+    expect(text()).toContain(shop ? "Abaixodametade15,00%" : "Atingeametade15,00%");
+    await click("Preço antes do desconto");
+    await fill("Desconto em porcentagem", "20");
+    expect(text()).toContain("PreçodereferênciaR$125,00");
+    await click("Margem alvo");
+    await fill("Margem final desejada", "10");
+    await click("Calcular desconto");
+    expect(text()).toContain("Margemfinal");
+    expect(text()).toContain("Atingeametadapromoçãode10,00%");
+    expect(text()).toContain("Metaoriginal15,00%");
+    expect(text()).not.toContain("Abaixodametade15,00%");
+    await click("Preço alvo");
+    await fill("Preço final desejado", "48,00");
+    await click("Conferir margem");
+    expect(text()).toContain(shop ? "Lucrocomdesconto-R$20,98" : "Lucrocomdesconto-R$18,56");
+    await fill("Preço de Produto Shopee", "120");
+    expect(text()).not.toContain("Lucrocomdesconto");
+    expect(text()).toContain("PreçosimuladoR$120,00");
+    await fill("Custo de Produto Shopee", "");
+    expect(text()).toContain("Informeocusto");
+    expect(mock).not.toHaveBeenCalled();
+  });
+
+
+  it("abre composição e promoções no próprio cartão, sem salvar nem enviar ao Bling", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      ok: true, scenarios: [{ listingTypeId: "gold_special", suggestedPrice: 120, netProfit: 19.2, netMarginPercent: 16 }]
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const item = workspaceResult({
+      taxPercent: 6, extraFixedFee: 2, fixedFeeAmount: 4,
+      productReview: { blingProductId: "100", marketplacePriceApprovals: [
+        {id: "approval-a", status: "approved", approvedPriceCents: 15000}
+      ] }
+    });
+    await act(async () => root.render(createElement(MlPricingPanel, {
+      projectId: "project-1", manualPricingProducts: manualStubFor([item]), decidedResults: [item], competitorProducts: []
+    })));
+    const click = async (label: string) => {
+      const b = Array.from(container.querySelectorAll("button")).find(b=>b.textContent?.trim()===label);
+      expect(b, label).toBeDefined();
+      await act(async()=>b!.click());
+    };
+    await click("Composição");
+    const composition = container.querySelector('[aria-label="Composição do preço recomendado"]')!;
+    const summary = composition.textContent?.replace(/\s/g,"");
+    expect(summary).toContain("ComissãoR$16,00");
+    expect(summary).toContain("TarifafixaR$4,00");
+    expect(summary).toContain("LucroR$57,00");
+    await click("Promoções");
+    expect(container.contains(composition)).toBe(false);
+    const input = () => container.querySelector<HTMLInputElement>('input[aria-label="Desconto em porcentagem"]')!;
+    await act(async()=>changeInput(input(), "20"));
+    expect(container.textContent?.replace(/\s/g,"")).toContain("PreçofinalR$120,00");
+    expect(fetchMock).not.toHaveBeenCalled();
+    await click("Conferir margem");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/pricing/results/ml-result-1/simulate");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).price).toBe(120);
+    expect(container.textContent).toContain("16,00%");
+    await click("Preço antes do desconto");
+    await act(async()=>changeInput(input(), "20"));
+    expect(container.textContent?.replace(/\s/g,"")).toContain("R$187,50");
+    await act(async()=>changeInput(input(), "100"));
+    expect(container.textContent).not.toContain("187,50");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await click("Promoções");
+    expect(input()).toBeNull();
   });
 
   it("expande e recolhe cada linha de forma independente, sem duplicar o simulador", async () => {

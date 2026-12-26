@@ -1,6 +1,10 @@
+import type { PriceRequest } from "./client-price-requests";
 import { parseBrazilianNumber } from "@/lib/utils";
 
+export type CardPriceRequest = PriceRequest & { productId: string; focus?: boolean };
+
 export type AguardandoCardProduct = {
+  priceRequest?: CardPriceRequest;
   id: string;
   sku: string | null;
   name: string;

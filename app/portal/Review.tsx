@@ -31,53 +31,50 @@ export function useReview(initial?: ReviewView): ReviewApi | null {
   } };
 }
 
-const canWrite = ({ role, phase }: ReviewView) => role === "gestor" || (role === "cliente" && phase === "aprovado");
+const canWrite = ({ role }: ReviewView) => role === "gestor";
 
 export function ReviewBar({ api, onlyNotes, setOnlyNotes }: { api: ReviewApi; onlyNotes: boolean; setOnlyNotes: (v: boolean) => void }) {
   const { review, busy, error, act } = api;
-  const client = review.role === "cliente";
   const open = review.notes.filter((n) => !n.resolved);
   const mine = open.filter((n) => n.origin === review.role).length;
-  const clientLabel: Partial<Record<ReviewView["phase"], string>> = {
-    aprovado: "Confira os anúncios e aprove, ou peça ajustes", cliente_ajustes: "Ajustes enviados à equipe", cliente_aprovado: "Cadastro aprovado. Obrigado!"
-  };
   return <section aria-label="Revisão do cadastro" className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4">
     <div className="mr-auto min-w-0">
-      <p className="font-semibold">{(client && clientLabel[review.phase]) || PHASE_LABEL[review.phase]}</p>
+      <p className="font-semibold">{PHASE_LABEL[review.phase]}</p>
       <p className="text-sm text-[var(--muted)]">
-        {!client && `${review.finalized} de ${review.total} produtos prontos · `}
+        {`${review.finalized} de ${review.total} produtos prontos · `}
         {open.length === 1 ? "1 apontamento em aberto" : `${open.length} apontamentos em aberto`}
       </p>
       {error && <p role="alert" className="mt-1 text-sm" style={{ color: "var(--danger)" }}>{error}</p>}
     </div>
-    {review.notes.length > 0 && <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" checked={onlyNotes} onChange={(e) => setOnlyNotes(e.target.checked)}/> Só com apontamentos
+    {open.length > 0 && <label className="flex items-center gap-2 text-sm">
+      <input type="checkbox" checked={onlyNotes} onChange={(e) => setOnlyNotes(e.target.checked)}/> Só ajustes em aberto
     </label>}
     {canWrite(review) && <>
       <Button variant="secondary" disabled={busy || !mine} onClick={() => {
-        if (confirm(client ? "Enviar os ajustes para a equipe?" : "Devolver para o analista corrigir?")) void act({ action: "return" });
-      }}>{client ? "Pedir ajustes" : "Devolver para ajustes"}</Button>
-      <Button disabled={busy || open.length > 0 || (!client && review.phase !== "revisao")} onClick={() => {
-        if (confirm(client ? "Aprovar todos os anúncios deste cadastro?" : "Aprovar o cadastro e liberar para o cliente?")) void act({ action: "approve" });
+        if (confirm("Devolver para o analista corrigir?")) void act({ action: "return" });
+      }}>Devolver para ajustes</Button>
+      <Button disabled={busy || open.length > 0 || review.phase !== "revisao"} onClick={() => {
+        if (confirm("Aprovar o cadastro e liberar para o cliente?")) void act({ action: "approve" });
       }}>Aprovar cadastro</Button>
     </>}
   </section>;
 }
 
-export function NoteList({ notes, role, busy, act }: { notes: ReviewNoteView[]; role: string; busy: boolean; act: ReviewApi["act"] }) {
+export function NoteList({ notes, role, busy, act, removable = role === "gestor" }: { removable?: boolean; notes: ReviewNoteView[]; role: string; busy: boolean; act: ReviewApi["act"] }) {
   return <ul className="grid gap-2">
-    {notes.map((n) => <li key={n.id} className="flex gap-3 rounded-xl border border-[var(--line)] p-3 text-sm">
+    {notes.map((n) => <li key={n.id} className="flex flex-wrap gap-3 rounded-xl border border-[var(--line)] p-3 text-sm">
       {n.photoUrl && <img src={n.photoUrl} alt="Foto apontada" referrerPolicy="no-referrer" className="h-14 w-14 shrink-0 rounded-lg object-contain"/>}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[min(100%,9rem)] flex-1">
         <p className="text-xs text-[var(--muted)]">
-          <strong style={{ color: n.resolved ? "var(--ok)" : "var(--warn)" }}>{TARGET_LABEL[n.target]}{n.resolved ? " · corrigido" : ""}</strong> · {n.author} · {new Date(n.createdAt).toLocaleDateString("pt-BR")}
+          <strong style={{ color: n.resolved ? "var(--ok)" : "var(--warn)" }}>{TARGET_LABEL[n.target]}{n.resolved ? " · corrigido" : role === "cliente" && removable ? " · rascunho" : ""}</strong>
+          {role !== "cliente" && <> · {n.origin === "cliente" ? "Cliente" : n.author}</>} · {new Date(n.createdAt).toLocaleDateString("pt-BR")}
         </p>
         <p className="whitespace-pre-line break-words">{n.text}</p>
       </div>
       {role !== "cliente" && <Button variant="ghost" disabled={busy} onClick={() => void act({ action: n.resolved ? "reopen" : "resolve", id: n.id })}>
         {n.resolved ? "Reabrir" : "Marcar corrigido"}
       </Button>}
-      {!n.resolved && n.origin === role && <Button variant="ghost" disabled={busy} onClick={() => void act({ action: "remove", id: n.id })}>Apagar</Button>}
+      {removable && !n.resolved && n.origin === role && <Button variant="ghost" disabled={busy} onClick={() => void act({ action: "remove", id: n.id })}>{role === "cliente" ? "Remover" : "Apagar"}</Button>}
     </li>)}
   </ul>;
 }

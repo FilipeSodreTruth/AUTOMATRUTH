@@ -1,5 +1,8 @@
 "use client";
 
+import { BatchShortcut, MultiPublisher } from "@/components/pricing/MultiPublisher";
+
+import { PriceToolButtons } from "@/components/pricing/PriceToolButtons";
 import { ChevronDown, ChevronRight, Download, ImageOff, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -20,6 +23,7 @@ import {
   listingTypePresentation
 } from "@/components/PricingDecisionTable";
 import { MlCategoryConfirmation } from "@/components/pricing/MlCategoryConfirmation";
+import { MlPriceComposition } from "@/components/pricing/MlPriceComposition";
 import { MlCouponCalculator } from "@/components/MlCouponCalculator";
 import { MlMarketPosition } from "@/components/pricing/MlMarketPosition";
 import { PricingCardGrid, PricingCardShell } from "@/components/pricing/PricingCardShell";
@@ -57,7 +61,7 @@ export type MlPricingPanelDefaults = {
   listingTypeId?: string | null;
 };
 
-type MlCardFilter = PricingWorkspaceFilter;
+type MlCardFilter = PricingWorkspaceFilter | "ajustes";
 
 const FILTERS: Array<{ value: MlCardFilter; label: string }> = [
   { value: "all", label: "Todos" },
@@ -79,6 +83,7 @@ export function MlPricingPanel({
   decidedResults,
   competitorProducts,
   configuredStoreId,
+  multiMode = "off",
   focusedProductId = null
 }: {
   projectId: string;
@@ -87,6 +92,7 @@ export function MlPricingPanel({
   decidedResults: PricingWorkspaceResult[];
   competitorProducts: PricingCompetitorProductSummary[];
   configuredStoreId?: string | null;
+  multiMode?: "off" | "read" | "write";
   focusedProductId?: string | null;
 }) {
   const router = useRouter();
@@ -106,7 +112,9 @@ export function MlPricingPanel({
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<MlCardFilter>("all");
+  const requests = manualPricingProducts.filter(p => p.priceRequest);
+  const [filter, setFilter] = useState<MlCardFilter>(() =>
+    requests.some(p => p.priceRequest?.focus) ? "ajustes" : "all");
   const [editedCosts, setEditedCosts] = useState<Record<string, string>>({});
   const [costErrors, setCostErrors] = useState<Record<string, string>>({});
   const [workspaceResults, setWorkspaceResults] = useState<PricingWorkspaceResult[]>(decidedResults);
@@ -364,7 +372,7 @@ export function MlPricingPanel({
 
   useEffect(() => {
     for (const result of workspaceResults) {
-      if (isWorkspaceReady(result) && approvals[result.id]?.status !== "approved") {
+      if (!result.priceRequest && isWorkspaceReady(result) && approvals[result.id]?.status !== "approved") {
         void approve(result);
       }
     }
@@ -379,11 +387,12 @@ export function MlPricingPanel({
     const normalizedQuery = query.trim().toLocaleLowerCase();
     const matchesQuery = (name: string, sku: string | null) =>
       !normalizedQuery || `${name} ${sku || ""}`.toLocaleLowerCase().includes(normalizedQuery);
-    if (filter === "all") {
+    if (filter === "all" || filter === "ajustes") {
       return cardItems.filter((item) =>
-        item.kind === "aguardando"
+        (filter !== "ajustes" || (item.kind === "aguardando" ? item.product : item.result).priceRequest) &&
+        (item.kind === "aguardando"
           ? matchesQuery(item.product.name, item.product.sku)
-          : matchesQuery(item.result.productName, item.result.sku)
+          : matchesQuery(item.result.productName, item.result.sku))
       );
     }
     if (filter === "pending") {
@@ -509,7 +518,7 @@ export function MlPricingPanel({
 
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <div className="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label="Filtros">
-          {FILTERS.map((item) => (
+          {(requests.length ? [...FILTERS, { value: "ajustes" as const, label: `Ajustes do cliente (${requests.length})` }] : FILTERS).map((item) => (
             <button key={item.value} type="button" onClick={() => setFilter(item.value)}
               className="h-8 shrink-0 rounded-md border px-3 text-sm font-medium transition-colors"
               style={{
@@ -528,11 +537,12 @@ export function MlPricingPanel({
         </label>
         <Button variant="secondary" className="h-9" onClick={selectAllVisible}>Selecionar todos</Button>
         <Button variant="secondary" className="h-9" onClick={() => setSelectedIds(new Set())}>Limpar seleção</Button>
+        {multiMode !== "off" && <BatchShortcut count={selectedIds.size} />}
       </div>
 
       <PricingCardGrid>
         {visibleItems.length === 0 ? (
-          <p className="px-2 py-10 text-center text-sm" style={{ color: "var(--muted)" }}>Nenhum produto encontrado neste filtro.</p>
+          <p className="px-2 py-10 text-center text-sm" style={{ color: "var(--muted)" }}>{filter === "ajustes" ? "Nenhum ajuste de preço neste filtro. Selecione Todos para ver os produtos." : "Nenhum produto encontrado neste filtro."}</p>
         ) : visibleItems.map((item) =>
           item.kind === "aguardando" ? (
             <AguardandoMlCard
@@ -554,6 +564,7 @@ export function MlPricingPanel({
             <DecidedMlCard
               key={item.result.id}
               result={item.result}
+              onPrepare={() => void approve(item.result)}
               approval={approvals[item.result.id]}
               action={approvalActions[item.result.id]}
               error={approvalErrors[item.result.id]}
@@ -570,7 +581,7 @@ export function MlPricingPanel({
               onCheckboxClick={range.onCheckboxClick}
               onToggle={(checked) => item.result.productReviewId && toggleSelection(item.result.productReviewId, { checked })}
               onResultUpdated={(next) => {
-                setWorkspaceResults((current) => current.map((r) => r.id === next.id ? next : r));
+                setWorkspaceResults((current) => current.map((r) => r.id === next.id ? { ...next, priceRequest: r.priceRequest } : r));
                 setApprovals((current) => {
                   if (!current[next.id]) return current;
                   const updated = { ...current };
@@ -587,19 +598,26 @@ export function MlPricingPanel({
 
       {simulatorOpen && <MlSimulateProductModal projectId={projectId} onClose={() => setSimulatorOpen(false)} />}
 
-      <BlingPricePublisher
-        projectId={projectId}
-        marketplace="mercado_livre"
-        selections={publisherSelections}
-        configuredStoreId={configuredStoreId}
-        contextToken={projectId}
-        onRetainSelections={(approvalIds) => {
-          const productReviewIds = approvalIds
-            .map((approvalId) => workspaceResults.find((r) => approvals[r.id]?.id === approvalId)?.productReviewId)
-            .filter((id): id is string => Boolean(id));
-          setSelectedIds(new Set(productReviewIds));
-        }}
-      />
+      {multiMode !== "off" && (
+        <MultiPublisher projectId={projectId} market="mercado_livre" enabled={multiMode === "write"}
+          products={manualPricingProducts.filter(p => selectedIds.has(p.id))} />
+      )}
+      {(multiMode === "off" || !configuredStoreId) && (
+        <BlingPricePublisher
+          configureOnly={multiMode !== "off"}
+          projectId={projectId}
+          marketplace="mercado_livre"
+          selections={publisherSelections}
+          configuredStoreId={configuredStoreId}
+          contextToken={projectId}
+          onRetainSelections={(approvalIds) => {
+            const productReviewIds = approvalIds
+              .map((approvalId) => workspaceResults.find((r) => approvals[r.id]?.id === approvalId)?.productReviewId)
+              .filter((id): id is string => Boolean(id));
+            setSelectedIds(new Set(productReviewIds));
+          }}
+        />
+      )}
 
       {competitorsOpenResult && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }} role="dialog" aria-modal="true" aria-label={`Concorrentes de ${competitorsOpenResult.productName}`}>
@@ -659,7 +677,7 @@ function AguardandoMlCard({
   }, [focused]);
 
   return (
-    <PricingCardShell
+    <PricingCardShell priceRequest={product.priceRequest}
       ref={cardRef}
       focused={focused}
       checked={checked}
@@ -692,11 +710,12 @@ function AguardandoMlCard({
 }
 
 function DecidedMlCard({
-  result, approval, action, error, competitorSet, checked, onCheckboxClick, onToggle,
+  result, onPrepare, approval, action, error, competitorSet, checked, onCheckboxClick, onToggle,
   onResultUpdated, onCompetitorSetChange, onReviewCompetitors,
   editedCost, costError, onEditCost, onCommitCost
 }: {
   result: PricingWorkspaceResult;
+  onPrepare: () => void;
   approval: MarketplaceApproval | undefined;
   action: ApprovalAction | undefined;
   error: string | undefined;
@@ -712,7 +731,8 @@ function DecidedMlCard({
   onCompetitorSetChange: (next: PricingCompetitorSetData) => void;
   onReviewCompetitors: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState<"details" | "composition" | "promo" | null>(null);
+  const open = expanded === "details";
   const [simulatedPrice, setSimulatedPrice] = useState<number | null>(result.suggestedPrice);
   const currentCandidateContext = `${result.id}:${result.categoryRevision}`;
 
@@ -728,7 +748,7 @@ function DecidedMlCard({
   const margin = marginPercentValue(decision.profit, result.suggestedPrice);
 
   return (
-    <PricingCardShell
+    <PricingCardShell priceRequest={result.priceRequest}
       checked={checked}
       onCheckboxClick={onCheckboxClick}
       onToggle={() => onToggle(!checked)}
@@ -737,6 +757,9 @@ function DecidedMlCard({
       title={result.productName}
       subtitle={`${result.sku ? `SKU ${result.sku}` : "Sem SKU"}${result.variationCount > 0 ? ` · ${result.variationCount === 1 ? "1 variação" : `${result.variationCount} variações`}` : ""}`}
     >
+      {result.priceRequest && recommendedApprovalCandidate(result)?.status === "ready" && <Button variant="secondary" disabled={!!action} onClick={() => {
+        if (confirm("Liberar a proposta de " + money(result.suggestedPrice) + " para nova análise do cliente?")) onPrepare();
+      }}>Liberar nova proposta</Button>}
       {/* Custo editavel tambem no card decidido, igual Shopee/TikTok: pra
           ajustar o custo antes de regerar o preco o operador edita aqui
           mesmo, sem sair pra tela do produto (achado Important #3 da
@@ -759,17 +782,24 @@ function DecidedMlCard({
         <Field label="Margem">{formatPercentValue(margin)}</Field>
         <Field label="Situação">
           <span style={{ color: status.color }}>{status.label}</span>
-          {action === "prepare" && <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>Preparando envio ao Bling…</p>}
+          {action === "prepare" && <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>{result.priceRequest ? "Preparando proposta…" : "Preparando envio ao Bling…"}</p>}
           {result.error && <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">{result.error}</p>}
           {error && <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">{error}</p>}
         </Field>
       </div>
-      <div className="mt-3 flex items-center gap-2">
-        <button type="button" className="focus-ring inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-[color:var(--panel-inset)]"
-          onClick={() => setOpen((value) => !value)} aria-label={`Detalhes de ${result.productName}`} aria-expanded={open}>
-          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <button type="button" className="focus-ring inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-[var(--panel-inset)]"
+          onClick={() => setExpanded(open ? null : "details")} aria-label={`Detalhes de ${result.productName}`} aria-expanded={open}>
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />} Detalhes
         </button>
+        {result.suggestedPrice != null && result.suggestedPrice > 0 && (
+          <PriceToolButtons name={result.productName} expanded={expanded === "details" ? null : expanded} setExpanded={setExpanded} />
+        )}
       </div>
+      {expanded === "composition" && <MlPriceComposition result={result} />}
+      {expanded === "promo" && (
+        <MlCouponCalculator key={currentCandidateContext} result={result} simulatedPrice={simulatedPrice} quick />
+      )}
       {open && (
         <div className="mt-4 border-t pt-4" style={{ borderColor: "var(--line)" }}>
           <div className="grid gap-4">

@@ -15,6 +15,7 @@ export type PricingWorkspaceFilter =
   | "approved";
 
 export type PricingWorkspaceResult = PricingDecisionResult & {
+  priceRequest?: import("@/lib/pricing-cards").CardPriceRequest;
   categoryStatus: MlPricingCategoryStatus;
   categoryPath: string | null;
   categorySuggestions: string | null;

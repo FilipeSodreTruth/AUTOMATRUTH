@@ -1,5 +1,7 @@
 "use client";
 
+import { ClientPriceRequest } from "./ClientPriceRequest";
+import type { CardPriceRequest } from "@/lib/pricing-cards";
 import { ImageOff } from "lucide-react";
 import type { MouseEvent, ReactNode, Ref } from "react";
 
@@ -8,7 +10,7 @@ export function PricingCardGrid({ children }: { children: ReactNode }) {
 }
 
 export function PricingCardShell({
-  ref,
+  ref, priceRequest,
   checked,
   onCheckboxClick,
   onToggle,
@@ -20,6 +22,7 @@ export function PricingCardShell({
   children
 }: {
   ref?: Ref<HTMLDivElement>;
+  priceRequest?: CardPriceRequest;
   checked: boolean;
   onCheckboxClick: (event: MouseEvent) => void;
   onToggle: () => void;
@@ -69,6 +72,7 @@ export function PricingCardShell({
       <div className="min-w-0 flex-1">
         <p className="font-medium" style={{ color: "var(--ink)" }}>{title}</p>
         <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>{subtitle}</p>
+        {priceRequest && <ClientPriceRequest request={priceRequest} productId={priceRequest.productId}/>}
         <div className="mt-3">{children}</div>
       </div>
     </div>

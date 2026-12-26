@@ -69,6 +69,7 @@ type Props = {
   sellerType?: string | null;
   contextToken?: string;
   onRetainSelections?: (approvalIds: string[]) => void;
+  configureOnly?: boolean;
   presentation?: "panel" | "sticky-bar";
   approvedCount?: number;
 };
@@ -83,6 +84,7 @@ export function BlingPricePublisher({
   sellerType,
   contextToken,
   onRetainSelections,
+  configureOnly = false,
   presentation = "panel",
   approvedCount = selections.length
 }: Props) {
@@ -144,8 +146,8 @@ export function BlingPricePublisher({
   }, [selectionKey]);
 
   async function start() {
-    if (lockedRef.current || selections.length === 0) return;
-    if (!configuredStoreId) {
+    if (lockedRef.current || (!configureOnly && selections.length === 0)) return;
+    if (configureOnly || !configuredStoreId) {
       await loadStores();
       return;
     }
@@ -366,10 +368,12 @@ export function BlingPricePublisher({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="font-semibold" style={{ color: "var(--ink)" }}>
-            Publicar preços aprovados
+            {configureOnly ? "Loja desta plataforma" : "Publicar preços aprovados"}
           </p>
           <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-            A sincronização com o marketplace continua manual no Bling
+            {marketplace === "mercado_livre"
+              ? "A Gestão de Anúncios pode sincronizar o preço automaticamente com o Mercado Livre."
+              : "Confira a sincronização do preço na loja pelo Bling."}
           </p>
           {presentation === "sticky-bar" && (
             <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
@@ -382,13 +386,13 @@ export function BlingPricePublisher({
           )}
         </div>
         <Button
-          disabled={selections.length === 0 || operation !== null}
+          disabled={(!configureOnly && selections.length === 0) || operation !== null}
           onClick={() => void start()}
         >
           {operation === "stores" || operation === "preview"
             ? <Loader2 size={15} className="animate-spin" />
             : null}
-          Enviar preços ao Bling
+          {configureOnly ? "Configurar loja" : "Enviar preços ao Bling"}
         </Button>
       </div>
 

@@ -1,3 +1,4 @@
+import { multiAccess } from "@/lib/bling-multi-access";
 import { NextResponse } from "next/server";
 import {
   BlingPricePushError,
@@ -36,6 +37,10 @@ export async function POST(
       { ok: false, error: "Sem acesso a este projeto." },
       { status: 403 }
     );
+  }
+
+  if (multiAccess(id) !== "off") {
+    return NextResponse.json({ ok: false, error: "Use a conferência por loja deste projeto." }, { status: 409 });
   }
 
   const body = parseBody(await request.json().catch(() => null));

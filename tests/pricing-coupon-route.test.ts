@@ -77,6 +77,12 @@ describe("POST /api/pricing/results/[id]/coupon", () => {
     );
   });
 
+  it("usa o custo atual mesmo quando a rodada é anterior à edição", async () => {
+    pricingResultFindUnique.mockResolvedValue({ ...savedResult, productReview: { ...savedResult.productReview, cost: 65 } });
+    await POST(request(), { params: Promise.resolve({ id: "result1" }) });
+    expect(calculateMlPricingScenario).toHaveBeenCalledWith(expect.objectContaining({ cost: 65 }));
+  });
+
   it("rejeita margem alvo invalida", async () => {
     const response = await POST(
       request({ desiredMarginPercent: "abc" }),

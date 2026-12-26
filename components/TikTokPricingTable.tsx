@@ -7,12 +7,14 @@ export type TikTokApproval = {
 };
 
 export type TikTokPricingTableResult = {
+  priceRequest?: import("@/lib/pricing-cards").CardPriceRequest;
   id: string;
   productReviewId: string | null;
   productName: string;
   sku: string | null;
   cost: number | null;
   suggestedPrice: number | null;
+  desiredMarginPercent?: number | null;
   marketplaceFeeAmount: number | null;
   fixedFeeAmount: number | null;
   shippingCostAmount: number | null;
@@ -28,6 +30,7 @@ export type TikTokPricingTableResult = {
 };
 
 export type Presentation = {
+  costCents: number | null;
   priceCents: number;
   totalFeeCents: number;
   netReceivableCents: number;
@@ -60,6 +63,7 @@ export function presentationFor(
         extraFixedCents: toCents(result.extraFixedFee) ?? 0
       });
       return {
+        costCents,
         priceCents,
         totalFeeCents: scenario.totalDeductionsCents,
         netReceivableCents: scenario.netReceivableCents,
@@ -94,6 +98,7 @@ export function persistedPresentation(
   const netReceivableCents = priceCents - totalFeeCents;
   const profitCents = costCents != null ? netReceivableCents - costCents : null;
   return {
+    costCents,
     priceCents,
     totalFeeCents,
     netReceivableCents,

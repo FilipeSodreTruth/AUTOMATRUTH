@@ -28,6 +28,7 @@ type ProjectCard = {
   deleted: boolean;
   updatedAt: string;
   total: number;
+  clientRequests?: number;
   pending: number;
   generated: number;
   prohibited: number;
@@ -96,7 +97,7 @@ export function ProjectsBoard({
     }
   }
 
-  async function openProject(projectId: string) {
+  async function openProject(projectId: string, destination = "/dashboard") {
     setBusyId(projectId);
     setError(null);
     try {
@@ -107,7 +108,7 @@ export function ProjectsBoard({
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao abrir projeto.");
-      router.push("/dashboard");
+      router.push(destination);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao abrir projeto.");
@@ -286,6 +287,12 @@ export function ProjectsBoard({
                   {card.id === currentProjectId && <Chip tone="ok">Em uso</Chip>}
                   {card.archived && <Chip tone="muted">Arquivado</Chip>}
                 </div>
+                {!viewerIsCliente && !card.archived && !!card.clientRequests && (
+                  <button type="button" disabled={busyId === card.id} onClick={() => openProject(card.id, "/products?f=ajustes-cliente")}
+                    className="focus-ring mt-2 inline-block text-sm font-medium text-[var(--warn)] hover:underline">
+                    {card.clientRequests === 1 ? "1 ajuste do cliente" : card.clientRequests + " ajustes do cliente"} · Ver produtos
+                  </button>
+                )}
                 {showOwner && (
                   <p className="mt-1.5 text-xs" style={{ color: "var(--muted)" }}>
                     {card.isOwner || viewerIsAdmin ? `Dono: ${card.ownerLabel}` : `Compartilhado por: ${card.ownerLabel}`}
@@ -328,7 +335,7 @@ export function ProjectsBoard({
                   Ver vitrine
                 </Link>
               )}
-              {!card.archived && !viewerIsCliente && (
+              {!card.archived && viewerIsAdmin && (
                 <Link className="focus-ring rounded-full px-3 py-2 text-sm hover:underline" href={`/revisao/${card.id}`}>
                   Revisão
                 </Link>

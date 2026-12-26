@@ -1,3 +1,5 @@
+import { productRequests } from "@/lib/client-price-requests";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { Kicker } from "@/components/hud";
@@ -99,7 +101,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   // A fila e os contadores compartilham a mesma leitura de produtos e estados.
   // As demais consultas continuam independentes, em paralelo.
-  const [{ products, counts, firstPendingId }, usage, { count: quotaBlockedCount }, categories] = await Promise.all([
+  const [{ products, counts, firstPendingId }, usage, { count: quotaBlockedCount }, categories, requests] = await Promise.all([
     measured("dados_fila", () => getProductWorklistData(project.id, project.requiredPhotoCount, project.baseOnly, observe)),
     measured("uso", () => getUsageForUser(user)),
     measured("cota", () => getQuotaBlockedInProject(project.id)),
@@ -107,8 +109,16 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       where: { projectId: project.id },
       select: { id: true, name: true },
       orderBy: { name: "asc" }
-    }))
+    })),
+    cliente ? {} as Record<string, string[]> : productRequests(project.id)
   ]);
+  // Variações que clonam o pai e cadastros antigos podem estar fora da fila.
+  const inQueue = new Set(products.map(p => p.id));
+  const missing = Object.keys(requests).filter(id => !inQueue.has(id));
+  const extra = missing.length ? await prisma.productReview.findMany({
+    where: { projectId: project.id, id: { in: missing } },
+    select: { id: true, originalName: true, sku: true }
+  }) : [];
   const stage = workflowStage(counts, { firstPendingId });
   // Depende do resultado acima - so roda quando ha produto bloqueado por cota.
   const quotaTeamName = quotaBlockedCount > 0 ? await measured("time_cota", () => getProjectTeamName(project.ownerId)) : null;
@@ -116,8 +126,14 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const worklist = (
     <>
       <WorklistHeader stage={stage} canEditSheet={canEditSheet} readyForAi={counts.readyForAi} photosToReview={counts.photosToReview} />
+      {extra.length > 0 && <div className="mb-3 grid gap-2 text-sm">
+        {extra.map(p => <Link className="text-[var(--warn)] hover:underline" key={p.id} href={`/products/${p.id}`}>
+          Ajuste do cliente · {p.originalName} {p.sku} · {requests[p.id]?.join(" · ")}
+        </Link>)}
+      </div>}
       <ProductsWorklist
         products={products}
+        clientRequests={requests}
         isAdmin={admin}
         isCliente={cliente}
         initialFilter={f ?? "todos"}

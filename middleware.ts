@@ -31,7 +31,7 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // A vitrine valida sua própria sessão e a autorização no banco.
-  if (/^\/vitrine\/[a-f0-9-]{36}(?:\/(?:sessao|acoes))?$/.test(pathname)) return NextResponse.next();
+  if (/^\/vitrine\/[a-f0-9-]{36}(?:\/(?:sessao|acoes|precos))?$/.test(pathname)) return NextResponse.next();
   // A revisão aceita sessão do app OU o acesso do gestor vindo do CRM; ela mesma decide.
   if (/^\/revisao\/[a-z0-9]+(?:\/(?:entrar|acoes))?$/.test(pathname)) return NextResponse.next();
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();

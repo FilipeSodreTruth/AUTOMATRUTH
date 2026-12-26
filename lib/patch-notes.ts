@@ -10,6 +10,46 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-12-25",
+    title: "Confirmação de envio na vitrine",
+    description: "O cliente vê quais ajustes de cadastro ainda estão em rascunho. Ao enviar um pedido de preço, recebe a confirmação e pode conferir a lista de ajustes que falta enviar."
+  },
+  {
+    date: "2026-12-25",
+    title: "Pedidos do cliente no cadastro e na precificação",
+    description: "Filtre os ajustes do cliente em Produtos. Abra o cadastro para ver o comentário e o preço que o cliente recebeu em cada loja. Use Rever preço para ir ao cartão da plataforma."
+  },
+  {
+    date: "2026-12-25",
+    title: "Ajustes de cadastro pelo link da vitrine",
+    description: "O cliente pode indicar correções de título, descrição e fotos mesmo ao conferir os preços. Depois do envio, o cartão do projeto mostra os pedidos e leva a equipe aos produtos que precisam de correção."
+  },
+  {
+    date: "2026-12-25",
+    title: "Aprovação de preços na vitrine",
+    description: "Ative a aprovação de preços ao compartilhar a vitrine. O cliente pode comparar plataformas por produto, aprovar os valores ou pedir ajustes com comentário. Acompanhe as respostas na prévia do projeto."
+  },
+  {
+    date: "2026-12-25",
+    title: "Composição e promoções na Shopee e no TikTok Shop",
+    description: "No cartão do produto, confira as despesas e simule o desconto que mantém a margem desejada. A simulação usa as tarifas do preço final e mostra separadamente o resultado com afiliado no TikTok."
+  },
+  {
+    date: "2026-12-25",
+    title: "Conferência por produto no Bling",
+    description: "O lote reúne as lojas em uma linha por produto. Filtre pendências, busque pelo SKU de uma variação e abra o produto para conferir preços anteriores e vínculos."
+  },
+  {
+    date: "2026-12-25",
+    title: "Conferência de preços por loja no Bling",
+    description: "Nos projetos habilitados, selecione os produtos e as lojas para conferir vínculos e preços antes de confirmar o envio. A Gestão de Anúncios pode sincronizar alterações com o Mercado Livre automaticamente."
+  },
+  {
+    date: "2026-12-25",
+    title: "Composição e promoções no cartão do Mercado Livre",
+    description: "Confira o que sobra da venda e simule descontos no próprio cartão. O cálculo de cupom por margem considera o custo atualizado do produto."
+  },
+  {
+    date: "2026-12-25",
     title: "Preços e vínculos no Bling",
     description: "Na prévia do Mercado Livre, confira o código do anúncio. Se faltar o ID do Bling, consulte o SKU e confirme o vínculo antes de gerar outra prévia. A associação não envia preços."
   },

@@ -1,3 +1,5 @@
+import { openPriceRequests } from "@/lib/client-price-requests";
+import { ClientPriceRequest } from "@/components/pricing/ClientPriceRequest";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
@@ -8,6 +10,7 @@ import { getSessionUser, isCliente } from "@/lib/session";
 import { HelpLink } from "@/components/HelpLink";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
+import { submittedNote } from "@/lib/review";
 import { ProductReviewNotes } from "@/components/ProductReviewNotes";
 import { ProductReviewTabs } from "@/components/ProductReviewTabs";
 import { ProductQueueNav } from "@/components/products/ProductQueueNav";
@@ -33,6 +36,8 @@ import { getQueueOrder } from "@/lib/product-queue";
 import { prisma } from "@/lib/prisma";
 
 export default async function ProductReviewPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
   const { id } = await params;
   const product = await prisma.productReview.findUnique({
     where: { id },
@@ -43,7 +48,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       exports: { orderBy: { createdAt: "desc" } },
       webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 },
       images: { orderBy: { slot: "asc" } },
-      reviewNotes: { where: { resolvedAt: null }, orderBy: { createdAt: "asc" } },
+      reviewNotes: { where: isCliente(user) ? { id: { in: [] } } : { resolvedAt: null, ...submittedNote }, orderBy: { createdAt: "asc" } },
       project: { select: { baseOnly: true, imageSet: true, requiredPhotoCount: true, owner: { select: { clientAccountId: true } } } }
     }
   });
@@ -66,8 +71,6 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       })
     : [];
 
-  const user = await getSessionUser();
-  if (!user) redirect("/login");
   // Slots 5/6 (fotos de referencia por categoria): so pra usuario interno em
   // projeto que NAO e de conta cliente - conta cliente nao roda o robo local, que
   // e quem gera esses slots. Decidido no servidor e repassado como prop: client
@@ -77,6 +80,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
     const productProject = await prisma.project.findUnique({ where: { id: product.projectId } });
     if (productProject && !(await ensureProjectAccess(user, productProject))) notFound();
   }
+
+  const priceRequests = product.projectId && !isCliente(user) ? await openPriceRequests([product.projectId], product.id) : [];
 
   // Variacoes deste produto (quando for um pai): listadas no painel da esquerda.
   const variations =
@@ -393,6 +398,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           esquerda so vira "esquerda" via col-start no xl). */}
       <div className="grid gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[420px_1fr]">
         <div className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-1 xl:min-h-0 xl:overflow-auto xl:pr-1">
+        {priceRequests.map(request => <ClientPriceRequest key={request.market} request={request}
+          projectId={request.projectId} productId={product.id}/>)}
         {product.projectId && !isCliente(user) && <ProductReviewNotes projectId={product.projectId} notes={product.reviewNotes.map((n) => ({
           id: n.id, productId: product.id, origin: n.origin, target: n.target, photoUrl: n.photoUrl, text: n.text,
           author: n.author, createdAt: n.createdAt.toISOString(), resolved: false

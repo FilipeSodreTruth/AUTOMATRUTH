@@ -1,5 +1,8 @@
 "use client";
 
+import { MarketplacePriceTools } from "@/components/pricing/MarketplacePriceTools";
+import { BatchShortcut, MultiPublisher } from "@/components/pricing/MultiPublisher";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, ImageOff, Loader2, SlidersHorizontal } from "lucide-react";
@@ -36,7 +39,7 @@ type MarketplaceConfig = {
   sellerType: string | null;
 };
 
-type CardFilter = "aguardando" | "todos";
+type CardFilter = "aguardando" | "todos" | "ajustes";
 type ApprovalAction = "approve" | "revoke";
 
 const sellerTypes = new Set<ShopeeSellerType>(["cnpj", "cpf_under_450", "cpf_over_450"]);
@@ -57,12 +60,14 @@ export function ShopeePricingPanel({
   projectId,
   manualPricingProducts,
   decidedResults,
-  configuredStoreId
+  configuredStoreId,
+  multiMode = "off"
 }: {
   projectId: string;
   manualPricingProducts: AguardandoCardProduct[];
   decidedResults: ShopeePricingTableResult[];
   configuredStoreId?: string | null;
+  multiMode?: "off" | "read" | "write";
 }) {
   const router = useRouter();
   const [sellerType, setSellerType] = useState<ShopeeSellerType>("cnpj");
@@ -84,7 +89,9 @@ export function ShopeePricingPanel({
   const generationEpochRef = useRef(0);
 
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<CardFilter>("aguardando");
+  const requests = manualPricingProducts.filter(p => p.priceRequest);
+  const [filter, setFilter] = useState<CardFilter>(() =>
+    requests.some(p => p.priceRequest?.focus) ? "ajustes" : "aguardando");
   const [editedCosts, setEditedCosts] = useState<Record<string, string>>({});
   const [editedPrices, setEditedPrices] = useState<Record<string, string>>({});
   const [approvals, setApprovals] = useState<Record<string, ShopeeApproval>>(() => approvalsFromResults(decidedResults));
@@ -382,6 +389,7 @@ export function ShopeePricingPanel({
     const normalizedQuery = query.trim().toLocaleLowerCase();
     const matches = (name: string, sku: string | null) => !normalizedQuery || `${name} ${sku || ""}`.toLocaleLowerCase().includes(normalizedQuery);
     return cardItems.filter((item) => {
+      if (filter === "ajustes" && !(item.kind === "aguardando" ? item.product : item.result).priceRequest) return false;
       if (filter === "aguardando" && item.kind !== "aguardando") return false;
       return item.kind === "aguardando" ? matches(item.product.name, item.product.sku) : matches(item.result.productName, item.result.sku);
     });
@@ -452,7 +460,7 @@ export function ShopeePricingPanel({
 
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <div className="flex gap-2" aria-label="Filtros">
-          {([["aguardando", "Aguardando"], ["todos", "Todos"]] as const).map(([value, label]) => (
+          {([["aguardando", "Aguardando"], ["todos", "Todos"], ...(requests.length ? [["ajustes", `Ajustes do cliente (${requests.length})`] as const] : [])] as const).map(([value, label]) => (
             <button key={value} type="button" onClick={() => setFilter(value)} className="h-8 shrink-0 rounded-md border px-3 text-sm font-medium transition-colors"
               style={{
                 borderColor: filter === value ? "var(--ink)" : "var(--line)",
@@ -466,11 +474,12 @@ export function ShopeePricingPanel({
         <Input aria-label="Buscar produto ou SKU" className="h-9 w-64" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar produto ou SKU" />
         <Button variant="secondary" className="h-9" onClick={() => setSelectedIds(new Set(visibleItems.map((item) => item.kind === "aguardando" ? item.product.id : (item.result.productReviewId ?? item.result.id))))}>Selecionar todos</Button>
         <Button variant="secondary" className="h-9" onClick={() => setSelectedIds(new Set())}>Limpar seleção</Button>
+        {multiMode !== "off" && <BatchShortcut count={selectedIds.size} />}
       </div>
 
       <PricingCardGrid>
         {visibleItems.length === 0 ? (
-          <p className="px-2 py-10 text-center text-sm" style={{ color: "var(--muted)" }}>Nenhum produto encontrado neste filtro.</p>
+          <p className="px-2 py-10 text-center text-sm" style={{ color: "var(--muted)" }}>{filter === "ajustes" ? "Nenhum ajuste de preço neste filtro. Selecione Todos para ver os produtos." : "Nenhum produto encontrado neste filtro."}</p>
         ) : visibleItems.map((item) =>
           item.kind === "aguardando" ? (
             <AguardandoShopeeCard key={item.product.id} product={item.product}
@@ -486,6 +495,7 @@ export function ShopeePricingPanel({
             />
           ) : (
             <DecidedShopeeCard key={item.result.id} result={item.result}
+              configReady={configReady && !configSaving && !configLoading}
               sellerType={normalizedSellerType}
               editedPrice={editedPrices[item.result.id]}
               editedCost={editedCosts[item.result.id]}
@@ -515,20 +525,27 @@ export function ShopeePricingPanel({
       {generationMessage && <p className="mt-3 text-sm font-medium" role="status" style={{ color: "var(--ink)" }}>{generationMessage}</p>}
       {simulatorOpen && <ShopeeSimulateProductModal projectId={projectId} onClose={() => setSimulatorOpen(false)} />}
 
-      <BlingPricePublisher
-        projectId={projectId}
-        marketplace="shopee"
-        selections={publisherSelections}
-        configuredStoreId={configuredStoreId}
-        sellerType={normalizedSellerType}
-        contextToken={projectId}
-        onRetainSelections={(approvalIds) => {
-          const productReviewIds = approvalIds
-            .map((approvalId) => decidedResults.find((r) => approvals[r.id]?.id === approvalId)?.productReviewId)
-            .filter((id): id is string => Boolean(id));
-          setSelectedIds(new Set(productReviewIds));
-        }}
-      />
+      {multiMode !== "off" && (
+        <MultiPublisher projectId={projectId} market="shopee" enabled={multiMode === "write"}
+          products={manualPricingProducts.filter(p => selectedIds.has(p.id))} />
+      )}
+      {(multiMode === "off" || !configuredStoreId) && (
+        <BlingPricePublisher
+          configureOnly={multiMode !== "off"}
+          projectId={projectId}
+          marketplace="shopee"
+          selections={publisherSelections}
+          configuredStoreId={configuredStoreId}
+          sellerType={normalizedSellerType}
+          contextToken={projectId}
+          onRetainSelections={(approvalIds) => {
+            const productReviewIds = approvalIds
+              .map((approvalId) => decidedResults.find((r) => approvals[r.id]?.id === approvalId)?.productReviewId)
+              .filter((id): id is string => Boolean(id));
+            setSelectedIds(new Set(productReviewIds));
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -557,7 +574,7 @@ function AguardandoShopeeCard({
   onDesiredPriceChange: (value: string) => void;
 }) {
   return (
-    <PricingCardShell checked={checked} onCheckboxClick={onCheckboxClick} onToggle={() => onToggle(!checked)}
+    <PricingCardShell priceRequest={product.priceRequest} checked={checked} onCheckboxClick={onCheckboxClick} onToggle={() => onToggle(!checked)}
       checkboxLabel={`Selecionar ${product.name} para gerar precificação`} thumbnail={product.thumbnail}
       title={product.name} subtitle={product.sku ? `SKU ${product.sku}` : "Sem SKU"}>
       <div className="flex flex-wrap items-end gap-3">
@@ -579,10 +596,11 @@ function AguardandoShopeeCard({
 }
 
 function DecidedShopeeCard({
-  result, sellerType, editedPrice, editedCost, approval, action, error, checked, onCheckboxClick, onToggle,
+  result, sellerType, configReady, editedPrice, editedCost, approval, action, error, checked, onCheckboxClick, onToggle,
   onEditPrice, onEditCost, onCommitCost, onApprove, onRevoke
 }: {
   result: ShopeePricingTableResult;
+  configReady: boolean;
   sellerType: ShopeeSellerType;
   editedPrice: string | undefined;
   editedCost: string | undefined;
@@ -615,7 +633,7 @@ function DecidedShopeeCard({
   const thumbnail = fromJsonString<string[]>(result.productReview?.ownImages ?? null, [])[0] ?? null;
 
   return (
-    <PricingCardShell checked={checked} onCheckboxClick={onCheckboxClick} onToggle={() => onToggle(!checked)}
+    <PricingCardShell priceRequest={result.priceRequest} checked={checked} onCheckboxClick={onCheckboxClick} onToggle={() => onToggle(!checked)}
       checkboxLabel={approved ? `Selecionar ${result.productName} para envio ao Bling` : `Selecionar ${result.productName} para gerar precificação`}
       thumbnail={thumbnail} title={result.productName} subtitle={`Produto-pai · ${result.sku || "Sem SKU"}`}>
       <div className="flex flex-wrap items-end gap-3">
@@ -646,7 +664,8 @@ function DecidedShopeeCard({
           {error && <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">{error}</p>}
         </Field>
       </div>
-      <div className="mt-3">
+      <MarketplacePriceTools result={result} presentation={presentation}
+        market="shopee" sellerType={sellerType} mismatch={sellerTypeMismatch} ready={configReady}>
         {approved ? (
           <Button variant="secondary" className="h-9 whitespace-nowrap px-3" disabled={Boolean(action)} onClick={onRevoke}>
             {action === "revoke" && <Loader2 size={15} className="animate-spin" />}
@@ -659,7 +678,7 @@ function DecidedShopeeCard({
             {action === "approve" ? "Aprovando..." : "Aprovar preço"}
           </Button>
         )}
-      </div>
+      </MarketplacePriceTools>
     </PricingCardShell>
   );
 }
