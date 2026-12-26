@@ -1,5 +1,7 @@
 "use client";
 
+import { CompareButton, PriceComparison } from "@/components/pricing/PriceComparison";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, ImageOff, Loader2, SlidersHorizontal } from "lucide-react";
@@ -598,6 +600,7 @@ function DecidedShopeeCard({
   onApprove: () => void;
   onRevoke: () => void;
 }) {
+  const [comparing, setComparing] = useState(false);
   const presentation = useMemo(() => presentationFor(result, editedPrice, editedCost, sellerType), [editedPrice, editedCost, result, sellerType]);
   const approved = approval?.status === "approved";
   // Drift de configuracao: essa decisao foi calculada com o sellerType da
@@ -646,7 +649,7 @@ function DecidedShopeeCard({
           {error && <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">{error}</p>}
         </Field>
       </div>
-      <div className="mt-3">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         {approved ? (
           <Button variant="secondary" className="h-9 whitespace-nowrap px-3" disabled={Boolean(action)} onClick={onRevoke}>
             {action === "revoke" && <Loader2 size={15} className="animate-spin" />}
@@ -659,7 +662,11 @@ function DecidedShopeeCard({
             {action === "approve" ? "Aprovando..." : "Aprovar preço"}
           </Button>
         )}
+        {result.productReviewId && <CompareButton name={result.productName} open={comparing}
+          toggle={() => setComparing(!comparing)} />}
       </div>
+      {comparing && result.productReviewId &&
+        <PriceComparison key={`${result.id}:${result.cost}`} productId={result.productReviewId} />}
     </PricingCardShell>
   );
 }
