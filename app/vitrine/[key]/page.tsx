@@ -21,6 +21,6 @@ export default async function Showcase({ params }: { params: Promise<{ key: stri
   if (!portalAllowed(access, token)) return <Login emailRequired={!!access.email}/>;
   // Antes da aprovacao interna a vitrine continua so leitura, como sempre foi.
   const review = await reviewView(access.projectId, "cliente");
-  const active = ["aprovado", "cliente_ajustes", "cliente_aprovado"].includes(review.phase);
+  const active = review.notes.length > 0 || ["aprovado", "cliente_ajustes", "cliente_aprovado"].includes(review.phase);
   return <Preview id={access.projectId} name={access.project.name} viewer fields={access.pricingFields} review={active ? review : undefined} />;
 }

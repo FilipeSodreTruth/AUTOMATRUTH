@@ -10,6 +10,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-12-25",
+    title: "Ajustes de cadastro pelo link da vitrine",
+    description: "O cliente pode indicar correções de título, descrição e fotos mesmo ao conferir os preços. Depois do envio, o cartão do projeto mostra os pedidos e leva a equipe aos produtos que precisam de correção."
+  },
+  {
+    date: "2026-12-25",
     title: "Aprovação de preços na vitrine",
     description: "Ative a aprovação de preços ao compartilhar a vitrine. O cliente pode comparar plataformas por produto, aprovar os valores ou pedir ajustes com comentário. Acompanhe as respostas na prévia do projeto."
   },

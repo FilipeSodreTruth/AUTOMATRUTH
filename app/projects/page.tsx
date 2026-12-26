@@ -44,6 +44,11 @@ export default async function ProjectsPage() {
     where: { projectId: { in: allProjects.map((project) => project.id) } }
   });
 
+  const clientRequests = isCliente(user) ? [] : await prisma.reviewNote.groupBy({
+    by: ["projectId"], _count: true,
+    where: { projectId: { in: projects.map(p => p.id) }, origin: "cliente", resolvedAt: null }
+  });
+  const requestsByProject = new Map(clientRequests.map(row => [row.projectId, row._count]));
   const store = await cookies();
   const currentProjectId = store.get(PROJECT_COOKIE)?.value || "";
   const usage = await getUsageForUser(user); // null p/ operador/admin: nada muda na pagina
@@ -68,6 +73,7 @@ export default async function ProjectsPage() {
       imageSet: project.imageSet,
       updatedAt: project.updatedAt.toISOString(),
       total,
+      clientRequests: requestsByProject.get(project.id) ?? 0,
       pending: byStatus.pending_review ?? 0,
       generated: (byStatus.ai_generated ?? 0) + (byStatus.ai_approved ?? 0),
       prohibited: byStatus.prohibited ?? 0

@@ -28,6 +28,7 @@ type ProjectCard = {
   deleted: boolean;
   updatedAt: string;
   total: number;
+  clientRequests?: number;
   pending: number;
   generated: number;
   prohibited: number;
@@ -286,6 +287,11 @@ export function ProjectsBoard({
                   {card.id === currentProjectId && <Chip tone="ok">Em uso</Chip>}
                   {card.archived && <Chip tone="muted">Arquivado</Chip>}
                 </div>
+                {!viewerIsCliente && !card.archived && !!card.clientRequests && (
+                  <Link href={`/revisao/${card.id}`} className="focus-ring mt-2 inline-block text-sm font-medium text-[var(--warn)] hover:underline">
+                    {card.clientRequests === 1 ? "1 ajuste do cliente" : card.clientRequests + " ajustes do cliente"} · Revisar
+                  </Link>
+                )}
                 {showOwner && (
                   <p className="mt-1.5 text-xs" style={{ color: "var(--muted)" }}>
                     {card.isOwner || viewerIsAdmin ? `Dono: ${card.ownerLabel}` : `Compartilhado por: ${card.ownerLabel}`}

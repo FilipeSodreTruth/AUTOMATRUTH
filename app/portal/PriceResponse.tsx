@@ -52,7 +52,7 @@ export function PriceResponse({ rows, productId, save }: { rows: Price[]; produc
     </div>)}
     {save && pending.length > 0 && (!choice ? <div className="flex flex-wrap gap-2">
       <button className={primary} onClick={() => start("approved")}>Aprovar preços</button>
-      <button className={secondary} onClick={() => start("changes")}>Pedir ajuste</button>
+      <button className={secondary} onClick={() => start("changes")}>Pedir ajuste de preço</button>
     </div> : <fieldset disabled={busy} className="grid min-w-0 gap-3 rounded-xl border border-[var(--line)] p-4">
       <p className="font-semibold">{choice === "changes" ? "Quais preços precisam de ajuste?" : "Quais preços você aprova?"}</p>
       {pending.map(row => {

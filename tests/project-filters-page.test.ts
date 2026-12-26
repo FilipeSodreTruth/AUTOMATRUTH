@@ -1,7 +1,7 @@
 import React from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ findMany: vi.fn(), groupBy: vi.fn(), session: vi.fn(), board: vi.fn(() => null) }));
-vi.mock('@/lib/prisma', () => ({ prisma: { project: { findMany: mocks.findMany }, productReview: { groupBy: mocks.groupBy } } }));
+const mocks = vi.hoisted(() => ({ findMany: vi.fn(), requests: vi.fn(), groupBy: vi.fn(), session: vi.fn(), board: vi.fn(() => null) }));
+vi.mock('@/lib/prisma', () => ({ prisma: { project: { findMany: mocks.findMany }, reviewNote: { groupBy:mocks.requests }, productReview: { groupBy: mocks.groupBy } } }));
 vi.mock('@/lib/session', () => ({ getSessionUser: mocks.session, isAdmin: (u: { role: string }) => u.role === 'admin', isCliente: (u: { role: string }) => u.role === 'cliente' }));
 vi.mock('@/lib/project-context', () => ({ PROJECT_COOKIE: 'project', adoptLegacyProducts: vi.fn() }));
 vi.mock('@/lib/client-account-db', () => ({ getUsageForUser: async () => null }));
@@ -14,7 +14,8 @@ function findBoard(node: any): any {
   return [node.props?.children].flat().map(findBoard).find(Boolean);
 }
 beforeEach(() => { vi.clearAllMocks(); vi.stubGlobal('React', React); mocks.groupBy.mockResolvedValue([]); });
-it.each(['operador', 'admin'])('carrega participantes mínimos sem ampliar acesso de %s', async role => {
+it.each(['operador', 'admin', 'cliente'])('carrega participantes mínimos sem ampliar acesso de %s', async role => {
+  mocks.requests.mockResolvedValue([{projectId:"p",_count:2}]);
   mocks.session.mockResolvedValue({ id: 'viewer', role });
   const owner = { id: 'owner', name: 'Ana', email: 'ana@test.com' };
   const collaborator = { id: 'viewer', name: 'Bia', email: 'bia@test.com' };
@@ -22,6 +23,11 @@ it.each(['operador', 'admin'])('carrega participantes mínimos sem ampliar acess
   mocks.findMany.mockResolvedValueOnce([project]).mockResolvedValueOnce([{ ...project, id: 'trash', deletedAt: new Date('2026-10-30') }]);
   const { default: Page } = await import('@/app/projects/page');
   const board = findBoard(await Page());
+  expect(board.props.cards[0].clientRequests).toBe(role === 'cliente' ? 0 : 2);
+  if (role === 'cliente') expect(mocks.requests).not.toHaveBeenCalled();
+  else expect(mocks.requests).toHaveBeenCalledWith({
+    by: ['projectId'], _count: true, where: { projectId: { in: ['p'] }, origin: 'cliente', resolvedAt: null }
+  });
   expect(board.props.cards[0].participants).toEqual([owner, collaborator]);
   expect(board.props.trash[0].participants).toEqual([owner, collaborator]);
   const scope = role === 'admin' ? {} : { OR: [{ ownerId: 'viewer' }, { collaborators: { some: { userId: 'viewer' } } }] };

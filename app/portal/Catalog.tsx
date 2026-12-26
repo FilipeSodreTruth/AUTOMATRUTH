@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Search, X, ZoomIn } from "lucide-react";
 
 import { Platform, TruthLogo } from "./Brand";
+import { ClientProductNotes, ClientReview } from "./ClientReview";
 import { ProductNotes, ReviewBar, useReview } from "./Review";
 import type { ReviewView } from "@/lib/review";
 import { markets, type Price, type PriceReview } from "@/lib/portal-pricing";
@@ -37,7 +38,9 @@ function Photo({ url, title, primary = false }: { url?: string; title: string; p
 
 export default function Catalog({ name, viewer, items: initial, review }: { name: string; viewer: boolean; items: Item[]; review?: ReviewView }) {
   const api = useReview(review);
-  const [onlyNotes, setOnlyNotes] = useState(false);
+  const client = api?.review.role === "cliente";
+  const list = useRef<HTMLDialogElement>(null);
+  const [onlyNotes, setOnlyNotes] = useState(!client && review?.phase === "cliente_ajustes");
   const [market, setMarket] = useState("");
   const [answers, update] = useState<Record<string, PriceReview>>({});
   function save(responses: PriceReview[]) {
@@ -59,10 +62,11 @@ export default function Catalog({ name, viewer, items: initial, review }: { name
   const dialog = useRef<HTMLDialogElement>(null);
   const zoom = useRef<HTMLDialogElement>(null);
   const noted = (id: string) => !!api?.review.notes.some(n => n.productId === id);
-  const found = items.filter(p => (!onlyNotes || noted(p.id)) && [p.title, p.sku || ""].some(s => s.toLowerCase().includes(query.trim().toLowerCase())));
+  const pending = new Set(api?.review.notes.filter(n => !n.resolved).map(n => n.productId));
+  const found = items.filter(p => [p.title, p.sku || ""].some(s => s.toLowerCase().includes(query.trim().toLowerCase())));
   const filtered = found.map(p => ({ ...p, prices: p.prices.filter(r => !market || r.market === market) }));
   const proposals = filtered.flatMap(p => p.prices).filter(r => r.review);
-  const visible = filtered.filter(p => !table || (p.prices.length && (!status ||
+  const visible = filtered.filter(p => !table ? (!onlyNotes || !pending.size || pending.has(p.id)) : (p.prices.length && (!status ||
     p.prices.some(r => r.review && (r.review.decision ?? "pending") === status))));
   // Durante a resposta, preserve a posição na lista de pendentes até fechar o produto.
   const matches = open ? filtered.filter(p => navigation.has(p.id)) : visible;
@@ -113,14 +117,16 @@ export default function Catalog({ name, viewer, items: initial, review }: { name
       }}>Sair</button> : <a href="/projects">Voltar aos projetos</a>}
     </header>
     <section className="my-9 flex flex-wrap items-end justify-between gap-5">
-      <div><p className="text-xs uppercase tracking-widest text-[var(--accent)]">{reviewing ? (viewer ? "Revisão de preços" : "Respostas do cliente") : api ? "Revisão do cadastro" : "Prévia de anúncios · Somente leitura"}</p>
+      <div><p className="text-xs uppercase tracking-widest text-[var(--accent)]">{client && reviewing ? "Cadastro e preços" : reviewing ? (viewer ? "Revisão de preços" : "Respostas do cliente") : api ? "Revisão do cadastro" : "Prévia de anúncios · Somente leitura"}</p>
         <h1 className="mt-2 text-4xl" style={{ fontFamily: "var(--font-serif)" }}>{name}</h1></div>
       <label className="flex w-full items-center gap-3 rounded-full border border-[var(--line-neutral)] px-5 py-3 focus-within:border-[var(--accent)] sm:w-80">
         <Search size={18}/><input type="search" aria-label="Buscar por título ou SKU" placeholder="Buscar por título ou SKU"
           className="min-w-0 flex-1 bg-transparent outline-none" value={query} onChange={e => { select(0); show(0); search(e.target.value); }}/>
       </label>
     </section>
-    {api && !(table && reviewing) && <ReviewBar api={api} onlyNotes={onlyNotes} setOnlyNotes={v => { select(0); show(0); setOnlyNotes(v); }}/>}
+    {api && client && <ClientReview api={api} list={list} products={initial} table={table}
+      showCatalog={() => { setTable(false); select(0); search(""); setMarket(""); }}/>}
+    {api && !client && <ReviewBar api={api} onlyNotes={onlyNotes && pending.size > 0} setOnlyNotes={v => { select(0); show(0); setOnlyNotes(v); }}/>}
     {priced && <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <div className="flex rounded-full border border-[var(--line)] p-1">
         {["Vitrine", "Precificação"].map((label,i) => <button key={label} aria-pressed={table === !!i}
@@ -155,8 +161,8 @@ export default function Catalog({ name, viewer, items: initial, review }: { name
         <div className="aspect-square"><Photo url={p.photos[0]} title={p.title}/></div>
         <div className="p-2 sm:p-4">
           <p className="truncate text-xs text-[var(--muted)]">{p.sku ? "SKU " + p.sku : "Sem SKU"}</p>
-          {noted(p.id) && <p className="mt-1 text-xs font-semibold" style={{ color: api!.review.notes.some(n => n.productId === p.id && !n.resolved) ? "var(--warn)" : "var(--ok)" }}>
-            {api!.review.notes.some(n => n.productId === p.id && !n.resolved) ? "Ajuste pedido" : "Ajuste corrigido"}</p>}
+          {noted(p.id) && <p className="mt-1 text-xs font-semibold" style={{ color: pending.has(p.id) ? "var(--warn)" : "var(--ok)" }}>
+            {pending.has(p.id) ? client && api!.review.phase === "aprovado" ? "Ajuste em rascunho" : "Ajuste pedido" : "Ajuste corrigido"}</p>}
           <p className="mt-2 line-clamp-3 min-h-[4.5em] break-words text-sm sm:text-base">{p.title}</p>
           {priced && <Summary row={p.prices.find(row => !market || row.market === market)}/>}
         </div>
@@ -189,6 +195,9 @@ export default function Catalog({ name, viewer, items: initial, review }: { name
         <div className="min-w-0 break-words">
           {item.sku && <p className="text-sm text-[var(--accent)]">SKU {item.sku}</p>}
           <h2 className="mt-2 text-xl font-semibold leading-snug tracking-tight lg:text-2xl">{item.title}</h2>
+          {api && client && <ClientProductNotes key={item.id} api={api} productId={item.id} photo={photo}
+            photoUrl={item.photos[photo]} openList={() => list.current?.showModal()}/>}
+          {api && !client && <ProductNotes key={item.id} api={api} productId={item.id} photo={photo} photoUrl={item.photos[photo]}/>}
           {priced && <PriceDetails key={item.id} rows={item.prices} productId={item.id} save={viewer ? save : undefined}/>}
           {specs.length > 0 && <>
             <h3 className="mb-3 mt-6 font-semibold">Ficha técnica</h3>
@@ -204,7 +213,6 @@ export default function Catalog({ name, viewer, items: initial, review }: { name
           <h3 className="mb-3 text-xl font-semibold">Descrição do produto</h3>
           <p className="max-w-[88ch] whitespace-pre-line break-words leading-7">{item.description || "Descrição em preparação"}</p>
         </section>
-        {api && !(table && reviewing) && <ProductNotes key={item.id} api={api} productId={item.id} photo={photo} photoUrl={item.photos[photo]}/>}
       </article>}
     </dialog>
     <dialog ref={zoom} aria-label="Foto ampliada" className="m-auto h-[95dvh] w-[95vw] rounded-xl backdrop:bg-black/90">

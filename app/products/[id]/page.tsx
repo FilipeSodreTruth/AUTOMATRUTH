@@ -8,6 +8,7 @@ import { getSessionUser, isCliente } from "@/lib/session";
 import { HelpLink } from "@/components/HelpLink";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
+import { submittedNote } from "@/lib/review";
 import { ProductReviewNotes } from "@/components/ProductReviewNotes";
 import { ProductReviewTabs } from "@/components/ProductReviewTabs";
 import { ProductQueueNav } from "@/components/products/ProductQueueNav";
@@ -33,6 +34,8 @@ import { getQueueOrder } from "@/lib/product-queue";
 import { prisma } from "@/lib/prisma";
 
 export default async function ProductReviewPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
   const { id } = await params;
   const product = await prisma.productReview.findUnique({
     where: { id },
@@ -43,7 +46,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       exports: { orderBy: { createdAt: "desc" } },
       webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 },
       images: { orderBy: { slot: "asc" } },
-      reviewNotes: { where: { resolvedAt: null }, orderBy: { createdAt: "asc" } },
+      reviewNotes: { where: isCliente(user) ? { id: { in: [] } } : { resolvedAt: null, ...submittedNote }, orderBy: { createdAt: "asc" } },
       project: { select: { baseOnly: true, imageSet: true, requiredPhotoCount: true, owner: { select: { clientAccountId: true } } } }
     }
   });
@@ -66,8 +69,6 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       })
     : [];
 
-  const user = await getSessionUser();
-  if (!user) redirect("/login");
   // Slots 5/6 (fotos de referencia por categoria): so pra usuario interno em
   // projeto que NAO e de conta cliente - conta cliente nao roda o robo local, que
   // e quem gera esses slots. Decidido no servidor e repassado como prop: client
